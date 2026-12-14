@@ -14,7 +14,7 @@
     } catch (e) {}
   </script>
   <title>Web Klinik · Klinik Gigi 2000 Tiga</title>
-  <meta name="description" content="Web klinik Klinik Gigi 2000 Tiga untuk admin dan dokter: dasbor, antrean, denah, dan pemeriksaan. Demo statis dengan data fiktif.">
+  <meta name="description" content="Web klinik Klinik Gigi 2000 Tiga untuk admin dan dokter: dasbor, antrean, denah, dan pemeriksaan.">
   <meta name="theme-color" content="#3A6FD8">
   <meta name="robots" content="index, follow">
   <link rel="canonical" href="https://ndawinata.github.io/klinik-gigi-2000-tiga/klinik.html">
@@ -24,7 +24,7 @@
   <meta property="og:locale" content="id_ID">
   <meta property="og:site_name" content="Klinik Gigi 2000 Tiga">
   <meta property="og:title" content="Web Klinik · Klinik Gigi 2000 Tiga">
-  <meta property="og:description" content="Dasbor admin, antrean, denah, dan ruang dokter. Demo statis dengan data fiktif.">
+  <meta property="og:description" content="Dasbor admin, antrean, denah, dan ruang dokter.">
   <meta property="og:url" content="https://ndawinata.github.io/klinik-gigi-2000-tiga/klinik.html">
   <meta property="og:image" content="https://ndawinata.github.io/klinik-gigi-2000-tiga/assets/og.jpg">
   <meta property="og:image:secure_url" content="https://ndawinata.github.io/klinik-gigi-2000-tiga/assets/og.jpg">
@@ -34,21 +34,28 @@
   <meta property="og:image:alt" content="Logo Klinik Gigi 2000 Tiga">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="Web Klinik · Klinik Gigi 2000 Tiga">
-  <meta name="twitter:description" content="Dasbor admin, antrean, denah, dan ruang dokter. Demo statis dengan data fiktif.">
+  <meta name="twitter:description" content="Dasbor admin, antrean, denah, dan ruang dokter.">
   <meta name="twitter:image" content="https://ndawinata.github.io/klinik-gigi-2000-tiga/assets/og.jpg">
   <meta name="twitter:image:alt" content="Logo Klinik Gigi 2000 Tiga">
-  <link rel="stylesheet" href="css/styles.css">
+  <link rel="preload" href="fonts/PlusJakartaSans-Regular.ttf" as="font" type="font/ttf" crossorigin>
+  <link rel="preload" href="fonts/MaterialIcons-Subset.otf" as="font" type="font/otf" crossorigin>
+  <link rel="stylesheet" href="css/app.css?v=b2">
+  <link rel="stylesheet" href="css/pasien.css?v=b2">
+  <link rel="stylesheet" href="css/klinik.css?v=b2">
 </head>
-<body>
-  <a class="skip" href="#app">Lewati ke isi</a>
-  <div id="app"></div>
-  <dialog id="modal"></dialog>
-  <div class="toaster" aria-live="polite"></div>
-  <noscript><p style="padding:24px">Demo ini membutuhkan JavaScript.</p></noscript>
-  <script src="js/theme.js"></script>
-  <script src="js/format.js"></script>
-  <script src="js/store.js"></script>
-  <script src="js/motion.js"></script>
-  <script src="js/klinik.js"></script>
+<body class="klinik">
+  <main id="app" aria-live="polite"></main>
+  <noscript><p style="padding:24px">Aplikasi ini membutuhkan JavaScript.</p></noscript>
+  <script src="js/theme.js?v=b2"></script>
+  <script src="js/icons.js?v=b2"></script>
+  <script src="js/db.js?v=b2"></script>
+  <script src="js/ui.js?v=b2"></script>
+  <script src="js/patient-store.js?v=b2"></script>
+  <script src="js/admin-store.js?v=b2"></script>
+  <script src="js/klinik.js?v=b2"></script>
+  <script src="js/klinik-ops.js?v=b2"></script>
+  <script src="js/klinik-data.js?v=b2"></script>
+  <script src="js/klinik-doctor.js?v=b2"></script>
+  <script>KG.bootClinic();</script>
 </body>
 </html>

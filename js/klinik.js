@@ -1,673 +1,313 @@
-/* Clinic web: branch admin, organization admin, and doctor room. */
+/* Web klinik — kerangka, login, daftar dokter, dashboard (port admin_shell, login, register, dashboard). */
 (function () {
-  const app = document.getElementById("app");
-  const modal = document.getElementById("modal");
-  const KEY = "kg-klinik";
-  const NAV = [
-    ["dashboard", "Dashboard", "grid"],
-    ["reservasi", "Reservasi", "cal"],
-    ["checkin", "Check-in", "check"],
-    ["antrean", "Antrean", "ticket"],
-    ["denah", "Denah Klinik", "map"],
-    ["pasien", "Pasien", "users"],
-    ["member", "Member", "star"],
-    ["dokter", "Dokter & Jadwal", "steth"],
-    ["layanan", "Layanan", "plus"],
-    ["pengaturan", "Pengaturan Cabang", "pin"],
-    ["push", "Push Notifikasi", "mega"],
-    ["chat", "Chat Pasien", "chat"],
-    ["teknis", "Bantuan Teknis", "tool"],
-    ["setuju", "Persetujuan", "clip"],
-  ];
-  const TEMPLATES = {
-    service_general: {
-      complaint: "Gigi terasa ngilu saat makan dingin.",
-      diagnosis: "Karies dentin gigi 36.",
-      treatment: "Penambalan komposit gigi 36.",
-      advice: "Hindari makanan lengket selama 24 jam. Sikat gigi dua kali sehari.",
-      findings: [{ tooth: 36, condition: "caries", note: "Karies dentin" }],
+  "use strict";
+  const KG = window.KG;
+  const { db, D, IdDate, C, icon, esc, ui } = KG;
+  const A = KG.admin;
+  const $ = (s, r = document) => r.querySelector(s);
+  const W = (KG.W = { view: "main", form: {}, st: {}, pages: {}, anim: "" });
+
+  // ------------------------------------------------------------ komponen admin
+  const K = (KG.K = {
+    toast(msg, error) { ui.snack(msg, { width: 440, icon: error ? "error_outline_rounded" : "check_circle_rounded", bg: error ? "var(--c-danger)" : "var(--c-text)" }); },
+    panel(o, body) {
+      return `<section class="panel${o.cls ? " " + o.cls : ""}"${o.k ? ` data-k="${esc(o.k)}"` : ""}>${o.title ? `<div class="p-head"><div class="grow"><h2 class="tm">${esc(o.title)}</h2>${o.subtitle ? `<div class="bs">${esc(o.subtitle)}</div>` : ""}</div>${o.trailing || ""}</div>` : ""}<div class="p-body" style="padding:${o.pad ?? "20px"}">${body}</div></section>`;
     },
-    service_orthodontics: {
-      complaint: "Kontrol rutin behel.",
-      diagnosis: "Perawatan ortodonti berjalan baik.",
-      treatment: "Penggantian karet dan aktivasi kawat.",
-      advice: "Hindari makanan keras. Kontrol 4 minggu lagi.",
-      findings: [{ tooth: 11, condition: "bracket", note: "" }, { tooth: 21, condition: "bracket", note: "" }],
+    header(title, sub, actions = "") {
+      return `<div class="pghead"><div class="pg-t"><h1 class="hs">${esc(title)}</h1><div class="bm c2 mt4">${esc(sub)}</div></div>${actions ? `<div class="pg-a">${actions}</div>` : ""}</div>`;
     },
-    service_implant: {
-      complaint: "Kontrol pasca pemasangan implan.",
-      diagnosis: "Implan stabil, jaringan sekitar tenang.",
-      treatment: "Pembersihan area implan dan evaluasi oklusi.",
-      advice: "Jaga kebersihan area implan. Kontrol sesuai jadwal.",
-      findings: [],
+    btn(label, action, o = {}) {
+      return `<button class="btn ${o.kind || "out"}${o.sm ? " sm" : ""}${o.danger ? " danger" : ""}" data-a="${action}"${o.arg !== undefined ? ` data-arg="${esc(o.arg)}"` : ""}${o.disabled ? " disabled" : ""}${o.tip ? ` data-tip="${esc(o.tip)}"` : ""}${o.style ? ` style="${o.style}"` : ""}>${o.icon ? icon(o.icon, o.sm ? 18 : 20) : ""}${o.busy ? '<span class="spinner sm"></span>' : ""}${esc(label)}</button>`;
+    },
+    summary(o) {
+      return `<button class="sumcard${o.action ? " tap" : ""}" ${o.action ? `data-a="${o.action}" data-arg="${esc(o.arg ?? "")}"` : "disabled"} aria-label="${esc(`${o.label}: ${o.value}. ${o.note}`)}"><div class="row"><span class="grow ll">${esc(o.label)}</span>${icon(o.icon, 20, "", `color:${o.accent || "var(--c-action)"}`)}</div><div class="sp8"></div><div class="hm tab count" data-to="${o.value}">${o.value}</div><div class="sp2"></div><div class="bs">${esc(o.note)}</div></button>`;
+    },
+    colHead(text, sort) {
+      if (!sort) return `<span class="lm c2 colhead">${esc(text)}</span>`;
+      return `<button class="colhead sortable lm" data-a="${sort.action}" data-arg="${esc(sort.arg)}" aria-label="Urutkan menurut ${esc(text)}"><span>${esc(text)}</span>${sort.on !== undefined && sort.on !== null ? icon(sort.on ? "arrow_upward_rounded" : "arrow_downward_rounded", 14, "cA") : ""}</button>`;
+    },
+    sourceBadge: (s) => ({ mobileApp: C.badge("Aplikasi", "phone_iphone_rounded", "info"), whatsapp: C.badge("WhatsApp", "chat_rounded", "neutral"), walkIn: C.badge("Walk-in", "directions_walk_rounded", "neutral") }[s]),
+    sourceLabel: (s) => ({ mobileApp: "Aplikasi", whatsapp: "WhatsApp", walkIn: "Walk-in" }[s]),
+    maskPhone(p) { const d = (p || "").replace(/\D/g, ""); return d.length < 8 ? p : `${d.slice(0, 4)}-****-${d.slice(-4)}`; },
+    avatar: (d, size) => KG.PH ? KG.PH.avatar(d, size) : "",
+    async run(fn, okMsg) {
+      try { const r = await fn(); if (okMsg) K.toast(typeof okMsg === "function" ? okMsg(r) : okMsg); return r; }
+      catch (e) { K.toast(e.message, true); return undefined; }
+    },
+    svcName: (id) => db.serviceById(id)?.name || "-",
+    docName: (id) => db.doctorById(id)?.name || "-",
+  });
+  KG.PH = KG.PH || {
+    avatar(d, size) {
+      const src = db.doctorPhoto(d);
+      const ini = d.name.replace(/^drg\.\s*/, "").split(" ").filter((p) => p && p[0].toUpperCase() === p[0]).slice(0, 2).map((p) => p[0]).join("");
+      return `<div class="davatar" style="width:${size}px;height:${size}px;border-radius:${size * 0.32}px;font-size:${size * 0.34}px">${src ? `<img class="fadeimg" src="${esc(src)}" alt="Foto ${esc(d.name)}" onerror="this.remove()">` : esc(ini)}</div>`;
     },
   };
 
-  const ui = {
-    page: "dashboard",
-    q: "",
-    filter: "all",
-    resId: null,
-    patientId: null,
-    thread: null,
-    nav: false,
-    exam: {},
-    examFor: null,
-    profile: false,
-    error: "",
-    modal: null,
-  };
-  const hash = location.hash.slice(1);
-  if (NAV.some(([id]) => id === hash)) ui.page = hash;
-
-  function session() {
-    try { return JSON.parse(sessionStorage.getItem(KEY) || "null"); } catch { return null; }
-  }
-  function setSession(value) {
-    if (!value) sessionStorage.removeItem(KEY);
-    else sessionStorage.setItem(KEY, JSON.stringify(value));
-  }
-  function branchId() { return session()?.branchId; }
-  function isOrg() { return session()?.role === "org"; }
-
-  function peopleName(id, fallback) { return KG.displayName(id, fallback); }
-  function svcName(id) { return KG.service(id)?.name || "—"; }
-  function docName(id) { return KG.doctor(id)?.name || "Belum ditentukan"; }
-
-  function todayReservations() {
-    return KG.reservations().filter((res) => res.branchId === branchId() && KG.isToday(res.at));
-  }
-
-  function loginView() {
-    return `<div class="login-split">
-      <section class="login-photo">
-        <img class="cover" src="assets/admin_login.jpg" alt="Ruang tunggu klinik">
-        <div class="caption"><img src="assets/logo-klinik-gigi-2000-tiga.png" alt=""><h1>Web Klinik</h1><p>Admin cabang, admin organisasi, dan dokter.</p></div>
-      </section>
-      <section class="login-panel">
-        <div class="login-card">
-          <div class="spread"><p class="eyebrow">Masuk</p>${themeToggle()}</div>
-          <h2>Klinik Gigi 2000 Tiga</h2>
-          <form class="stack" data-form="login">
-            <label class="field">Username<input id="user" name="username" required autocomplete="username" spellcheck="false"></label>
-            <label class="field">Kata sandi<input id="pass" name="password" type="password" required autocomplete="current-password"></label>
-            ${ui.error ? `<p class="form-error" role="alert">${KG.esc(ui.error)}</p>` : ""}
-            <button class="btn btn-primary" type="submit">Masuk</button>
-          </form>
-          <aside class="login-note" aria-label="Akun demo">
-            <p class="login-note-title">Akun demo</p>
-            ${[["admin.serpong", "Admin Serpong"], ["admin.pusat", "Admin pusat"], ["dokter.arief", "drg. Arief"], ["dokter.nadia", "drg. Nadia"]].map(([user, label]) => `<button type="button" class="login-cred" data-act="fill" data-user="${user}"><span>${label}</span><span class="cred">${user} / demo123</span></button>`).join("")}
-            <p class="small muted">Ketuk akun untuk mengisi form. Dokter lain memakai pola yang sama, kata sandi demo123.</p>
-          </aside>
-          <p class="small"><a href="index.html">Beranda demo</a> · <a href="pasien.html">Aplikasi pasien</a></p>
-        </div>
-      </section>
-    </div>`;
-  }
-
-  function menuPop(ses) {
-    return `<details class="menu">
-      <summary>${KG.esc(ses.name)}</summary>
-      <div class="menu-pop">
-        <a href="index.html">Situs demo</a>
-        <a href="pasien.html">Aplikasi pasien</a>
-        <button type="button" data-act="reset">Reset data demo</button>
-        <button type="button" data-act="logout">Keluar</button>
-      </div>
-    </details>`;
-  }
-
-  function topbar(ses, title) {
-    const branches = ses.role === "doctor"
-      ? KG.branches().filter((b) => KG.doctor(ses.doctorId)?.branchIds.includes(b.id))
-      : KG.branches();
-    const canSwitch = ses.role === "org" || (ses.role === "doctor" && branches.length > 1);
-    return `<header class="top">
-      <button class="icon-btn only-mobile" type="button" data-act="nav" aria-label="Menu">${KG.icon("grid")}</button>
-      <div class="grow"><strong>${KG.esc(title)}</strong><p class="small muted">${KG.esc(KG.branch(branchId())?.name || "")} · ${KG.esc(KG.fmtDate(new Date()))}</p></div>
-      ${canSwitch ? `<label class="field" style="min-width:min(100%, 11rem)">Cabang<select id="branch">${branches.map((b) => `<option value="${b.id}" ${b.id === branchId() ? "selected" : ""}>${KG.esc(b.name)}</option>`).join("")}</select></label>` : ""}
-      <div class="top-tools">${themeToggle()}${menuPop(ses)}</div>
-    </header>`;
-  }
-
-  function side(ses) {
-    const chat = KG.unreadInbox(isOrg() ? null : branchId());
-    const pending = KG.requestsFor(branchId(), isOrg()).filter((req) => req.status === "pending").length;
-    return `${ui.nav ? `<button class="backdrop" type="button" data-act="nav-close" aria-label="Tutup menu"></button>` : ""}
-    <aside class="side${ui.nav ? " open" : ""}">
-      <div class="brand"><img src="assets/logo-klinik-gigi-2000-tiga.png" alt=""><span>Web Klinik</span></div>
-      ${NAV.map(([id, label, ico]) => {
-        const count = id === "chat" ? chat : id === "setuju" ? pending : 0;
-        return `<button class="nav-btn" type="button" data-act="go" data-page="${id}" ${ui.page === id ? 'aria-current="page"' : ""}>${KG.icon(ico)}<span>${label}</span>${count ? `<span class="nav-count">${count}</span>` : ""}</button>`;
-      }).join("")}
-    </aside>`;
-  }
-
-  function frame(ses, title, body) {
-    return `<div class="shell">${side(ses)}<div class="workspace">${topbar(ses, title)}<main class="content" data-scroll>${body}</main></div></div>`;
-  }
-
-  function stat(label, value, note, page) {
-    return `<button class="stat" type="button" data-act="go" data-page="${page}"><span>${KG.esc(label)}</span><b>${value}</b><span>${KG.esc(note)}</span></button>`;
-  }
-
-  function viewDashboard(ses) {
-    const today = todayReservations();
-    const queue = KG.queue(branchId());
-    const running = queue.filter((t) => ["waiting", "called", "serving"].includes(t.status)).length;
-    const latest = KG.reservations().filter((res) => res.branchId === branchId()).slice().sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, 6);
-    return `<div class="stack">
-      <div class="spread"><div><h1>Dashboard operasional</h1><p class="muted">${KG.esc(KG.greeting())}, ${KG.esc(ses.role === "org" ? "Admin Organisasi" : "Admin Cabang")}. Nomor antrean terbit setelah check-in.</p></div>
-        <div class="actions"><button class="btn btn-line" type="button" data-act="go" data-page="checkin">Walk-in</button><button class="btn btn-primary" type="button" data-act="go" data-page="checkin">Check-in</button></div>
-      </div>
-      <div class="stats">
-        ${stat("Reservasi hari ini", today.length, "Semua status", "reservasi")}
-        ${stat("Terjadwal", today.filter((r) => r.status === "scheduled").length, "Belum check-in", "checkin")}
-        ${stat("Sudah check-in", today.filter((r) => r.status === "checked_in" || r.status === "done").length, "Tiket terbit", "antrean")}
-        ${stat("Antrean berjalan", running, "Menunggu, dipanggil, dilayani", "antrean")}
-        ${stat("Tidak hadir", today.filter((r) => r.status === "no_show").length, "Ditandai manual", "reservasi")}
-      </div>
-      <section class="card"><h2>Reservasi terbaru</h2><div class="list" style="margin-top:10px">${latest.map(resButton).join("") || `<p class="muted">Belum ada.</p>`}</div></section>
-    </div>`;
-  }
-
-  function resButton(res) {
-    const ticket = KG.ticketFor(res.id);
-    return `<button class="item" type="button" data-act="open-res" data-id="${res.id}" ${ui.resId === res.id ? 'aria-current="true"' : ""}>
-      <span><strong>${KG.esc(res.code)}</strong><br><span class="small muted">${KG.esc(peopleName(res.patientId, res.name))}</span></span>
-      <span>${KG.esc(svcName(res.serviceId))}<br><span class="small muted">${KG.esc(docName(res.doctorId))}</span></span>
-      <span class="small">${KG.esc(KG.fmtDate(res.at, true))}<br>${KG.esc(KG.fmtTime(res.at))}</span>
-      ${KG.badge(ticket ? ticket.status : res.status)}
-    </button>`;
-  }
-
-  function resDetail(res) {
-    if (!res) return `<aside class="card"><p class="muted">Pilih reservasi untuk melihat detail.</p></aside>`;
-    const ticket = KG.ticketFor(res.id);
-    const logs = KG.logsFor(res.id);
-    return `<aside class="card stack">
-      <div class="spread"><h2>${KG.esc(res.code)}</h2><button class="icon-btn" type="button" data-act="close-res" aria-label="Tutup">${KG.icon("x")}</button></div>
-      ${KG.badge(ticket ? ticket.status : res.status)}
-      <p><strong>${KG.esc(peopleName(res.patientId, res.name))}</strong><br><span class="small muted">${KG.esc(KG.patient(res.patientId)?.phone || res.phone || "")}</span></p>
-      <p>${KG.esc(svcName(res.serviceId))} · ${KG.esc(docName(res.doctorId))}</p>
-      <p class="small muted">${KG.esc(KG.visitLabel(res.at))}</p>
-      ${ticket ? `<p>Antrean <strong>${KG.esc(ticket.code)}</strong> · ${KG.esc(KG.statusLabel(ticket.status))}</p>` : ""}
-      <div class="actions">
-        ${res.status === "scheduled" && KG.isToday(res.at) ? `<button class="btn btn-primary" type="button" data-act="checkin" data-id="${res.id}">Check-in</button>` : ""}
-        ${res.status === "scheduled" ? `<button class="btn btn-line" type="button" data-act="cancel" data-id="${res.id}">Batalkan</button>` : ""}
-        ${res.status === "scheduled" && KG.isToday(res.at) ? `<button class="btn btn-line" type="button" data-act="noshow" data-id="${res.id}">Tidak hadir</button>` : ""}
-      </div>
-      <h3>Riwayat</h3>
-      ${logs.map((entry) => `<p class="small"><span class="muted">${KG.esc(KG.fmtTime(entry.at))}</span> ${KG.esc(entry.text)}</p>`).join("") || `<p class="small muted">Belum ada catatan perubahan.</p>`}
-    </aside>`;
-  }
-
-  function viewReservasi() {
-    const q = ui.q.trim().toLowerCase();
-    let list = KG.reservations().filter((res) => res.branchId === branchId());
-    if (ui.filter === "today") list = list.filter((res) => KG.isToday(res.at));
-    if (ui.filter === "scheduled") list = list.filter((res) => res.status === "scheduled");
-    if (ui.filter === "done") list = list.filter((res) => res.status === "done");
-    if (q) list = list.filter((res) => `${res.code} ${res.name} ${peopleName(res.patientId, "")}`.toLowerCase().includes(q));
-    list.sort((a, b) => b.at.localeCompare(a.at));
-    const selected = list.find((res) => res.id === ui.resId) || KG.reservations().find((res) => res.id === ui.resId);
-    return `<div class="stack">
-      <div class="spread"><h1>Reservasi</h1><button class="btn btn-line" type="button" data-act="modal" data-id="wa">Input reservasi WhatsApp</button></div>
-      <div class="spread">
-        <label class="field grow">Cari<input id="q" type="search" value="${KG.esc(ui.q)}" placeholder="Nama atau kode"></label>
-        <div class="seg">${[["all", "Semua"], ["today", "Hari ini"], ["scheduled", "Terjadwal"], ["done", "Selesai"]].map(([id, label]) => `<button type="button" data-act="filter" data-id="${id}" aria-pressed="${ui.filter === id}">${label}</button>`).join("")}</div>
-      </div>
-      <div class="split"><div class="list">${list.slice(0, 40).map(resButton).join("") || `<p class="empty">Tidak ada reservasi.</p>`}</div>${resDetail(selected)}</div>
-    </div>`;
-  }
-
-  function viewCheckin() {
-    const waiting = todayReservations().filter((res) => res.status === "scheduled");
-    return `<div class="stack">
-      <h1>Check-in</h1>
-      <div class="split">
-        <section class="stack"><h2>Reservasi hari ini</h2>${waiting.map((res) => `<article class="card spread"><div><strong>${KG.esc(peopleName(res.patientId, res.name))}</strong><p class="small muted">${KG.esc(res.code)} · ${KG.esc(svcName(res.serviceId))}</p></div><button class="btn btn-primary" type="button" data-act="checkin" data-id="${res.id}">Check-in</button></article>`).join("") || `<p class="empty">Semua reservasi hari ini sudah diproses.</p>`}</section>
-        <form class="card stack" data-form="walkin"><h2>Walk-in</h2>
-          <label class="field">Nama<input name="name" required></label>
-          <label class="field">Ponsel<input name="phone" required inputmode="tel"></label>
-          <label class="field">Layanan<select name="serviceId" required><option value="">Pilih</option>${KG.services().map((svc) => `<option value="${svc.id}">${KG.esc(svc.name)}</option>`).join("")}</select></label>
-          <label class="check"><input type="checkbox" name="member"> Pasien member (antrean prioritas)</label>
-          ${ui.error ? `<p class="form-error" role="alert">${KG.esc(ui.error)}</p>` : ""}
-          <button class="btn btn-primary" type="submit">Terbitkan nomor</button>
-        </form>
-      </div>
-      ${ui.modal?.type === "printed" ? "" : ""}
-    </div>`;
-  }
-
-  function viewAntrean() {
-    const queue = KG.queue(branchId());
-    const counts = ["waiting", "called", "serving", "done", "skipped"].map((status) => `<article class="count-card"><span>${KG.esc(KG.statusLabel(status))}</span><strong>${queue.filter((t) => t.status === status).length}</strong></article>`);
-    return `<div class="stack">
-      <div class="spread"><h1>Antrean</h1><button class="btn btn-line" type="button" data-act="screen">${KG.icon("mega")} Mode layar</button></div>
-      <div class="stats" style="grid-template-columns:repeat(5,1fr)">${counts.join("")}</div>
-      <div class="list">${queue.map(ticketRow).join("") || `<p class="empty">Belum ada tiket hari ini.</p>`}</div>
-    </div>`;
-  }
-
-  function ticketRow(ticket) {
-    const next = { waiting: ["Panggil", "called"], called: ["Mulai layani", "serving"], serving: ["Selesaikan", "done"], skipped: ["Kembalikan", "waiting"] }[ticket.status];
-    return `<article class="card queue-card">
-      <div><strong class="queue-no">${KG.esc(ticket.code)}</strong> ${ticket.priority ? `<span class="badge tone-brand">Prioritas</span>` : ""}<p>${KG.esc(peopleName(ticket.patientId))} · ${KG.esc(docName(ticket.doctorId))}</p><p class="small muted">${KG.roomName(ticket.branchId, ticket.doctorId)}</p></div>
-      <div class="actions">${KG.badge(ticket.status)}${next ? `<button class="btn btn-primary" type="button" data-act="queue" data-id="${ticket.id}" data-next="${next[1]}">${next[0]}</button>` : ""}${ticket.status === "waiting" || ticket.status === "called" ? `<button class="btn btn-line" type="button" data-act="queue" data-id="${ticket.id}" data-next="skipped">Lewati</button>` : ""}</div>
-    </article>`;
-  }
-
-  function viewDenah() {
-    const rooms = KG.rooms(branchId());
-    return `<div class="stack"><h1>Denah klinik</h1><p class="muted">Ketersediaan ruang dan jumlah yang menunggu. Tidak menampilkan nama pasien.</p>
-      <div class="room-grid">${rooms.map((room) => `<article class="room ${room.mode}"><strong>${KG.esc(room.name)}</strong><p>${room.doctor ? KG.esc(room.doctor.name) : "Antrean berikutnya"}</p><p class="small muted">${room.mode === "tunggu" ? `${room.waiting} menunggu` : room.mode === "kosong" ? `${room.waiting} menunggu` : `${room.mode}${room.code ? ` · ${room.code}` : ""}`}</p>${room.mode !== "tunggu" ? `<p class="small">${room.waiting} menunggu dokter ini</p>` : ""}</article>`).join("")}</div>
-    </div>`;
-  }
-
-  function viewPasien() {
-    const q = ui.q.trim().toLowerCase();
-    let list = KG.patients().filter((p) => KG.reservations().some((r) => r.patientId === p.id && r.branchId === branchId()) || KG.queue(branchId()).some((t) => t.patientId === p.id));
-    if (!q) list = list.slice(0, 30);
-    else list = KG.patients().filter((p) => `${p.name} ${p.phone}`.toLowerCase().includes(q));
-    const selected = KG.patient(ui.patientId);
-    return `<div class="split">
-      <div class="stack"><h1>Pasien</h1><label class="field">Cari<input id="q" type="search" value="${KG.esc(ui.q)}" placeholder="Nama"></label>
-        <div class="list">${list.map((p) => `<button class="item simple" type="button" data-act="open-patient" data-id="${p.id}" ${p.id === ui.patientId ? 'aria-current="true"' : ""}><span><strong>${KG.esc(p.name)}</strong><br><span class="small muted">${KG.esc(KG.maskPhone(p.phone))} · ${p.tier === "member" ? "Member" : "Umum"}</span></span>${KG.icon("chev")}</button>`).join("")}</div>
-      </div>
-      <aside class="card stack">${selected ? patientDetail(selected) : `<p class="muted">Pilih pasien.</p>`}</aside>
-    </div>`;
-  }
-
-  function patientDetail(p) {
-    const records = KG.recordsFor(p.id);
-    const visits = KG.reservations().filter((r) => r.patientId === p.id);
-    const latest = records[0];
-    return `<h2>${KG.esc(p.name)}</h2><p class="small muted">${KG.esc(p.phone)} · ${p.tier === "member" ? `Member ${KG.esc(p.memberNumber || "")}` : "Pasien umum"}</p>
-      <h3>Rekam medis</h3>
-      ${records.slice(0, 4).map((rec) => `<article class="card"><p class="small muted">${KG.esc(KG.fmtDate(rec.visitAt, true))} · ${KG.esc(docName(rec.doctorId))}</p><p><strong>${KG.esc(rec.diagnosis)}</strong></p><p class="small">${KG.esc(rec.treatment || "")}</p></article>`).join("") || `<p class="muted">Belum ada.</p>`}
-      ${latest ? `<form class="stack" data-form="record"><input type="hidden" name="id" value="${latest.id}"><label class="field">Ubah diagnosis terbaru<textarea name="diagnosis" required>${KG.esc(latest.diagnosis)}</textarea></label><button class="btn btn-line" type="submit">Simpan diagnosis</button></form>` : ""}
-      <h3>Reservasi</h3>
-      ${visits.slice(0, 5).map((res) => `<p class="small">${KG.esc(res.code)} · ${KG.esc(KG.fmtDate(res.at, true))} · ${KG.esc(KG.statusLabel(res.status))}</p>`).join("")}`;
-  }
-
-  function viewMember() {
-    const members = KG.patients().filter((p) => p.tier === "member");
-    return `<div class="stack"><h1>Member</h1><div class="list">${members.map((p) => `<article class="card"><strong>${KG.esc(p.name)}</strong><p class="small muted">${KG.esc(p.memberNumber || "—")} · berlaku s.d. ${KG.esc(p.memberUntil || "—")}</p></article>`).join("")}</div></div>`;
-  }
-
-  function viewDokter() {
-    const docs = KG.doctors().filter((doc) => isOrg() || doc.branchIds.includes(branchId()));
-    return `<div class="stack"><h1>Dokter & jadwal</h1>${docs.map((doc) => `<article class="card doctor-head"><img class="avatar" src="assets/${doc.photo}" alt=""><div class="grow"><strong>${KG.esc(doc.name)}</strong><p class="small muted">${KG.esc(doc.specialty)}</p><p class="small">${KG.shifts(doc.id).map((shift) => `${KG.esc(shift.name)} ${KG.esc(KG.branch(shift.branchId)?.name || "")} ${KG.esc(shift.hours)}`).join(" · ")}</p></div></article>`).join("")}</div>`;
-  }
-
-  function viewLayanan() {
-    return `<div class="stack"><h1>Layanan</h1>${KG.services().map((svc) => `<article class="card spread"><div><strong>${KG.esc(svc.name)}</strong><p class="small muted">${KG.esc(svc.blurb)}</p></div><img src="assets/${svc.photo}" alt="" width="96" height="64" style="width:96px;height:64px;object-fit:cover;border-radius:12px"></article>`).join("")}</div>`;
-  }
-
-  function viewPengaturan() {
-    const branch = KG.branch(branchId());
-    return `<div class="stack"><h1>Pengaturan cabang</h1><article class="card stack"><h2>${KG.esc(branch.name)}</h2><p>${KG.esc(branch.address)}</p><p class="small muted">WhatsApp ${KG.esc(branch.whatsapp)}</p>${branch.open ? KG.banner("ok", "Cabang buka", "Pasien dapat check-in.") : KG.banner("danger", "Tutup sementara", "Check-in ditolak sampai cabang dibuka kembali.")}<button class="btn ${branch.open ? "btn-line" : "btn-primary"}" type="button" data-act="toggle-open">${branch.open ? "Tutup sementara" : "Buka kembali"}</button></article></div>`;
-  }
-
-  function viewPush(ses) {
-    const mine = KG.snapshot().pushes.filter((push) => !push.branchId || push.branchId === branchId() || isOrg());
-    return `<div class="split">
-      <form class="card stack" data-form="push"><h1>Push notifikasi</h1>
-        <label class="field">Judul<input name="title" required></label>
-        <label class="field">Isi<textarea name="body" required></textarea></label>
-        <label class="field">Penerima<select name="audience"><option value="all">Semua</option><option value="member">Member</option><option value="umum">Pasien umum</option><option value="upcoming">Yang punya reservasi aktif</option></select></label>
-        <label class="check"><input type="checkbox" name="allbranches" ${isOrg() ? "" : "disabled"}> Kirim ke semua cabang</label>
-        <button class="btn btn-primary" type="submit">Kirim sekarang</button>
-      </form>
-      <div class="stack"><h2>Riwayat</h2>${mine.slice(0, 8).map((push) => `<article class="card"><strong>${KG.esc(push.title)}</strong><p class="small">${KG.esc(push.body)}</p><p class="small muted">${KG.esc(push.author)} · ${KG.esc(KG.fmtDate(push.at, true))}</p></article>`).join("")}</div>
-    </div>`;
-  }
-
-  function viewChat() {
-    const threads = KG.inbox(isOrg() ? null : branchId());
-    const active = ui.thread || threads[0] || "";
-    const person = KG.patient(active);
-    const messages = active ? KG.chats(active) : [];
-    return `<div class="split">
-      <div class="stack"><h1>Chat pasien</h1><div class="list">${threads.map((thread) => {
-        const p = KG.patient(thread);
-        const unread = KG.unreadThread(thread, true);
-        return `<button class="item simple" type="button" data-act="thread" data-id="${thread}" ${thread === active ? 'aria-current="true"' : ""}><span><strong>${KG.esc(p?.name || "Pasien")}</strong>${unread ? ` <span class="nav-count">${unread}</span>` : ""}</span></button>`;
-      }).join("") || `<p class="muted">Belum ada percakapan.</p>`}</div></div>
-      <section class="card stack">${person ? `<h2>${KG.esc(person.name)}</h2><div class="thread">${messages.map((msg) => `<div class="bubble${msg.fromStaff ? " mine" : ""}"><p class="who">${KG.esc(msg.sender)}</p><p>${KG.esc(msg.text)}</p></div>`).join("")}</div><form class="chat-form" data-form="chat"><input type="hidden" name="thread" value="${KG.esc(active)}"><label class="field grow">Balasan<textarea name="text" required></textarea></label><button class="btn btn-primary" type="submit">Kirim</button></form>` : `<p class="muted">Pilih percakapan.</p>`}</section>
-    </div>`;
-  }
-
-  function viewTeknis(ses) {
-    const thread = KG.techThread(branchId());
-    const messages = KG.chats(thread);
-    return `<div class="stack"><h1>Bantuan teknis</h1><article class="card stack"><div class="thread">${messages.map((msg) => `<div class="bubble${msg.fromStaff ? "" : " mine"}"><p class="who">${KG.esc(msg.sender)}</p><p>${KG.esc(msg.text)}</p></div>`).join("")}</div>
-      <form class="chat-form" data-form="tech"><label class="field grow">Pesan ke admin teknis<textarea name="text" required></textarea></label><button class="btn btn-primary" type="submit">Kirim</button></form></article></div>`;
-  }
-
-  function viewSetuju(ses) {
-    const list = KG.requestsFor(branchId(), isOrg());
-    return `<div class="stack"><h1>Persetujuan</h1>${list.map((req) => {
-      const doc = KG.doctor(req.doctorId);
-      return `<article class="card stack"><div class="spread"><strong>${KG.esc(doc?.name || "Dokter")}</strong>${KG.badge(req.status === "pending" ? "waiting" : req.status === "approved" ? "done" : "cancelled")}</div><p>${KG.esc(req.summary)}</p><p class="small">Saat ini: ${KG.esc(req.currentText)}</p><p class="small">Diajukan: ${KG.esc(req.proposedText)}</p>${req.status === "pending" ? `<div class="actions"><button class="btn btn-primary" type="button" data-act="approve" data-id="${req.id}">Setujui</button><button class="btn btn-line" type="button" data-act="reject" data-id="${req.id}">Tolak</button></div>` : `<p class="small muted">${KG.esc(req.decidedBy || "")}</p>`}</article>`;
-    }).join("")}</div>`;
-  }
-
-  const PAGES = { dashboard: viewDashboard, reservasi: viewReservasi, checkin: viewCheckin, antrean: viewAntrean, denah: viewDenah, pasien: viewPasien, member: viewMember, dokter: viewDokter, layanan: viewLayanan, pengaturan: viewPengaturan, push: viewPush, chat: viewChat, teknis: viewTeknis, setuju: viewSetuju };
-  const TITLES = Object.fromEntries(NAV);
-
-  function adminApp(ses) {
-    const view = PAGES[ui.page] || viewDashboard;
-    return frame(ses, TITLES[ui.page] || "Dashboard", view(ses));
-  }
-
-  function doctorApp(ses) {
-    if (ui.profile) return doctorProfile(ses);
-    const queue = KG.queue(branchId()).filter((t) => ["waiting", "called", "serving"].includes(t.status) && (!t.doctorId || t.doctorId === ses.doctorId));
-    const serving = queue.find((t) => t.status === "serving" && t.doctorId === ses.doctorId);
-    const selected = KG.ticket(ui.ticketId) || serving;
-    if (selected && ui.examFor !== selected.id) {
-      ui.exam = {};
-      ui.examFor = selected.id;
-    }
-    return `<div class="shell" style="grid-template-columns:1fr"><div class="workspace">${topbar(ses, "Ruang Dokter")}<main class="content" data-scroll>
-      <div class="spread"><div class="doctor-head"><img class="avatar" src="assets/${KG.doctor(ses.doctorId)?.photo || ""}" alt=""><div><h1>${KG.esc(ses.name)}</h1><p class="muted">${KG.esc(KG.doctor(ses.doctorId)?.specialty || "")}</p></div></div><button class="btn btn-line" type="button" data-act="profile">Profil saya</button></div>
-      <div class="split">
-        <section class="stack"><h2>Antrean untuk Anda</h2>
-          <form class="card stack" data-form="scan"><label class="field">Nomor antrean<input name="code" placeholder="mis. A-05" autocomplete="off"></label><div class="actions"><button class="btn btn-primary" type="submit">Pindai</button><button class="btn btn-line" type="button" data-act="scan-next">Ambil antrean berikutnya</button></div>${ui.error ? `<p class="form-error" role="alert">${KG.esc(ui.error)}</p>` : ""}</form>
-          ${queue.map((t) => `<button class="item simple" type="button" data-act="select-ticket" data-id="${t.id}" ${selected?.id === t.id ? 'aria-current="true"' : ""}><span><strong>${KG.esc(t.code)}</strong> ${KG.badge(t.status)}<br><span class="small muted">${KG.esc(peopleName(t.patientId))}${t.priority ? " · prioritas" : ""}</span></span></button>`).join("") || `<p class="empty">Tidak ada pasien menunggu.</p>`}
-        </section>
-        <section class="card stack">${selected && selected.status === "serving" && selected.doctorId === ses.doctorId ? examForm(selected) : `<h2>Pemeriksaan</h2><p class="muted">Pindai nomor antrean pasien. Status berubah menjadi sedang dilayani, dan pasien melihatnya di tiket.</p>`}</section>
-      </div>
-    </main></div></div>`;
-  }
-
-  function examForm(ticket) {
-    const res = KG.reservations().find((item) => item.id === ticket.reservationId);
-    const exam = ui.exam;
-    const history = KG.recordsFor(ticket.patientId).slice(0, 2);
-    return `<h2>${KG.esc(ticket.code)} · ${KG.esc(peopleName(ticket.patientId))}</h2>
-      <p class="small muted">${KG.esc(svcName(res?.serviceId))} · ${KG.esc(res?.code || "")}</p>
-      ${history.length ? `<div class="banner tone-brand"><p class="banner-title">Riwayat</p>${history.map((rec) => `<p class="small">${KG.esc(KG.fmtDate(rec.visitAt, true))}: ${KG.esc(rec.diagnosis)}</p>`).join("")}</div>` : ""}
-      <button class="btn btn-line" type="button" data-act="template" data-service="${res?.serviceId || "service_general"}">Isi template ${KG.esc(svcName(res?.serviceId))}</button>
-      <form class="stack" data-form="exam">
-        <label class="field">Keluhan<textarea name="complaint" data-exam="complaint">${KG.esc(exam.complaint || "")}</textarea></label>
-        <label class="field">Diagnosis<textarea name="diagnosis" data-exam="diagnosis" required>${KG.esc(exam.diagnosis || "")}</textarea></label>
-        <label class="field">Tindakan<textarea name="treatment" data-exam="treatment">${KG.esc(exam.treatment || "")}</textarea></label>
-        <label class="field">Saran<textarea name="advice" data-exam="advice">${KG.esc(exam.advice || "")}</textarea></label>
-        <button class="btn btn-primary" type="submit">Selesaikan pemeriksaan</button>
-      </form>`;
-  }
-
-  function doctorProfile(ses) {
-    const doc = KG.doctor(ses.doctorId);
-    const pending = KG.snapshot().requests.find((req) => req.doctorId === ses.doctorId && req.status === "pending");
-    return `<div class="shell" style="grid-template-columns:1fr"><div class="workspace">${topbar(ses, "Profil saya")}<main class="content stack">
-      <button class="btn btn-ghost" type="button" data-act="profile-back">${KG.icon("back")} Kembali ke pemeriksaan</button>
-      <article class="card doctor-head"><img class="avatar" src="assets/${doc.photo}" alt=""><div><h1>${KG.esc(doc.name)}</h1><p>${KG.esc(doc.specialty)}</p></div></article>
-      <article class="card"><h2>Jadwal praktik</h2>${KG.shifts(doc.id).map((shift) => `<p>${KG.esc(shift.name)} · ${KG.esc(KG.branch(shift.branchId)?.name || "")} · ${KG.esc(shift.hours)}</p>`).join("")}</article>
-      ${pending ? KG.banner("warn", "Menunggu persetujuan", pending.summary) : `<form class="card stack" data-form="request"><h2>Ajukan perubahan spesialisasi</h2><label class="field">Spesialisasi baru<input name="specialty" required value="${KG.esc(doc.specialty)}"></label><button class="btn btn-primary" type="submit">Kirim pengajuan</button></form>`}
-    </main></div></div>`;
-  }
-
-  function modalHtml() {
-    const item = ui.modal;
-    if (!item) return "";
-    if (item.type === "wa") {
-      return `<form class="sheet stack" data-form="wa"><h2>Reservasi WhatsApp</h2><label class="field">Nama<input name="name" required></label><label class="field">Ponsel<input name="phone" required></label><label class="field">Layanan<select name="serviceId" required><option value="">Pilih</option>${KG.services().map((svc) => `<option value="${svc.id}">${KG.esc(svc.name)}</option>`).join("")}</select></label><label class="field">Tanggal<input name="date" type="date" required value="${KG.dayKey(new Date())}"></label><button class="btn btn-primary" type="submit">Simpan sebagai terjadwal</button><button class="btn btn-line" type="button" data-act="close-modal">Batal</button></form>`;
-    }
-    if (item.type === "printed") {
-      return `<div class="sheet center"><p class="small muted">Tiket antrean</p><p class="queue-code">${KG.esc(item.code)}</p><p>${KG.esc(item.name)}</p>${KG.qrMark(item.code)}<button class="btn btn-primary" type="button" data-act="close-modal">Tutup</button></div>`;
-    }
-    if (item.type === "screen") {
-      const called = KG.queue(branchId()).filter((t) => t.status === "called" || t.status === "serving");
-      return `<div class="sheet"><p class="eyebrow" style="color:white">Ruang tunggu · ${KG.esc(KG.branch(branchId())?.name || "")}</p><h2>Sedang dipanggil</h2>${called.length ? called.map((t) => `<p class="screen-num">${KG.esc(t.code)}</p><p>${KG.esc(KG.roomName(t.branchId, t.doctorId))}</p>`).join("") : `<p class="screen-num">—</p><p>Belum ada panggilan</p>`}<button class="btn btn-line" type="button" data-act="close-modal">Tutup layar</button></div>`;
-    }
-    return "";
-  }
-
-  let rendering = false;
-  let storePaint = 0;
-  function render(opts = {}) {
-    cancelAnimationFrame(storePaint);
-    const first = !render.ready;
-    render.ready = true;
-    const motion = opts.motion || (ui.keepScroll || first ? "none" : "fade");
-    const apply = () => {
-      rendering = true;
-      const focus = document.activeElement;
-      const remembered = focus && focus.id ? { id: focus.id, start: focus.selectionStart, end: focus.selectionEnd } : null;
-      const scroller = document.querySelector("[data-scroll]");
-      const top = scroller ? scroller.scrollTop : 0;
-      const ses = session();
-      app.innerHTML = !ses ? loginView() : ses.role === "doctor" ? doctorApp(ses) : adminApp(ses);
-      if (ui.modal) {
-        modal.className = ui.modal.type === "screen" ? "screen" : "";
-        modal.innerHTML = modalHtml();
-        if (!modal.open) modal.showModal();
-      } else if (modal.open) modal.close();
-      if (!ui.modal && remembered) {
-        const el = document.getElementById(remembered.id);
-        if (el) {
-          el.focus();
-          if (typeof remembered.start === "number" && el.setSelectionRange) {
-            try { el.setSelectionRange(remembered.start, remembered.end); } catch { /* ignore */ }
-          }
-        }
-      }
-      const next = document.querySelector("[data-scroll]");
-      if (next && ui.keepScroll) next.scrollTop = top;
-      ui.keepScroll = false;
+  // ------------------------------------------------------------ render
+  let rendering = false, again = false, lastKey = null;
+  function render() {
+    if (rendering) { again = true; return; }
+    rendering = true;
+    try {
+      const narrow = innerWidth < 900;
+      let key, html;
+      if (!A.signedIn) {
+        key = W.view === "register" ? "register" : "login";
+        html = key === "register" ? registerPage() : loginPage();
+      } else if (A.mustChangePassword) { key = "pw"; html = forcedPw(); }
+      else if (A.isDoctor) { key = "doctor"; html = KG.doctorShell ? KG.doctorShell() : ""; }
+      else if (narrow) { key = "narrow"; html = `<div class="toonarrow">${icon("desktop_windows_rounded", 48, "cA")}<div class="sp16"></div><div class="tl center">Gunakan layar yang lebih lebar</div><div class="sp8"></div><div class="bm center">Dashboard admin dirancang untuk desktop, laptop, dan tablet landscape (lebar minimal 900 px).</div></div>`; }
+      else { key = "shell"; html = shell(); }
+      const anim = key !== lastKey ? " swap-in" : "";
+      lastKey = key;
+      KG.morph($("#app"), `<div class="root${anim}" data-k="root-${key}">${html}</div>`);
+      KG.animateCounts && KG.animateCounts();
+      for (const f of afters.splice(0)) f();
+    } finally {
       rendering = false;
+      if (again) { again = false; render(); }
+    }
+  }
+  const afters = [];
+  KG.after = (f) => afters.push(f);
+  KG.render = render;
+  A.listen(render);
+  addEventListener("resize", () => { const n = innerWidth < 900; if (n !== W.narrow) { W.narrow = n; render(); } });
+
+  // angka ringkasan beranimasi seperti TweenAnimationBuilder
+  const shown = new WeakMap();
+  KG.animateCounts = function () {
+    for (const el of document.querySelectorAll(".count[data-to]")) {
+      const to = +el.dataset.to, from = shown.has(el) ? shown.get(el) : to;
+      shown.set(el, to);
+      if (from === to || KG.reduceMotion()) { el.textContent = to; continue; }
+      const t0 = performance.now();
+      const step = (t) => { const k = Math.min(1, (t - t0) / 400), e = 1 - Math.pow(1 - k, 3); el.textContent = Math.round(from + (to - from) * e); if (k < 1) requestAnimationFrame(step); };
+      requestAnimationFrame(step);
+    }
+  };
+
+  // ================================================================ LOGIN
+  const sideImage = (alt) => `<div class="auth-img"><img class="fadeimg" src="assets/admin_login.jpg" ${alt ? `alt="${alt}"` : 'alt="" aria-hidden="true"'}></div>`;
+  function loginPage() {
+    const f = (W.form.login = W.form.login || { user: "", pass: "", obscure: true, e: {} });
+    const eye = `<button type="button" class="ibtn" data-a="al.eye" data-tip="${f.obscure ? "Tampilkan kata sandi" : "Sembunyikan kata sandi"}">${icon(f.obscure ? "visibility_outlined" : "visibility_off_outlined")}</button>`;
+    return `<div class="auth"><div class="auth-form"><div class="auth-in" style="max-width:400px">
+      <div class="row jc">${C.logo(96)}</div><div class="sp16"></div><h1 class="hm" style="margin:0">Klinik Gigi 2000 Tiga</h1><div class="sp8"></div>
+      <p class="bl c2" style="margin:0">Admin: reservasi, check-in, dan antrean cabang. Dokter: pemeriksaan pasien dan rekam medis.</p><div class="sp24"></div>
+      <form class="col st gap12" onsubmit="return false">
+        ${C.field({ id: "al-user", label: "Username", hint: "Mis. admin.serpong", preIcon: "person_outline_rounded", value: f.user, onInput: "al.user", onEnter: "al.toPass", error: f.e.user, autocomplete: "username", spellcheck: false, autocapitalize: "none" })}
+        ${C.field({ id: "al-pass", label: "Kata sandi", type: f.obscure ? "password" : "text", preIcon: "lock_outline_rounded", value: f.pass, onInput: "al.pass", onEnter: "al.submit", error: f.e.pass, autocomplete: "current-password", force: f.clear, suffix: eye })}
+        ${f.error ? `<div class="row gap8" role="alert">${icon("error_outline_rounded", 18, "cD")}<div class="grow bs cD">${esc(f.error)}</div></div>` : ""}
+        <div class="sp4"></div><button class="btn fill" data-a="al.submit">Masuk</button></form><div class="sp16"></div>
+      <div class="wrap jc ac"><span class="bm">Dokter belum punya akun?</span><button class="btn txt" data-a="al.reg">Daftar Dokter</button></div><div class="sp8"></div>
+      <div class="bs c2 center">Akun admin klinik dibuat oleh pengelola. Lupa kata sandi? Minta pengelola meresetnya.</div>
+    </div></div>${innerWidth >= 1000 ? sideImage("Resepsionis klinik di meja depan (ilustrasi)") : ""}</div>`;
+  }
+  function loginSubmit() {
+    const f = W.form.login;
+    f.error = null;
+    f.e = { user: f.user.trim() ? null : "Masukkan username.", pass: f.pass ? null : "Masukkan kata sandi." };
+    if (f.e.user || f.e.pass) { render(); return; }
+    const err = A.signInWithPassword(f.user, f.pass);
+    if (err) { f.error = err; f.pass = ""; f.clear = true; render(); $("#al-pass")?.focus(); return; }
+    W.form.login = null;
+  }
+  KG.on({
+    i: { "al.user"(v) { W.form.login.user = v; }, "al.pass"(v) { W.form.login.pass = v; W.form.login.clear = false; } },
+    enter: { "al.toPass"() { $("#al-pass")?.focus(); }, "al.submit"() { loginSubmit(); } },
+    a: { "al.eye"() { W.form.login.obscure = !W.form.login.obscure; render(); }, "al.submit"() { loginSubmit(); }, "al.reg"() { W.view = "register"; W.form.reg = null; render(); } },
+  });
+
+  // ================================================================ DAFTAR DOKTER
+  function registerPage() {
+    const f = (W.form.reg = W.form.reg || { name: "", email: "", str: "", sp: "general", user: "", pass: "", confirm: "", code: "", obscure: true, e: {} });
+    const e = f.e;
+    const eye = `<button type="button" class="ibtn" data-a="rg2.eye" data-tip="${f.obscure ? "Tampilkan kata sandi" : "Sembunyikan kata sandi"}">${icon(f.obscure ? "visibility_outlined" : "visibility_off_outlined")}</button>`;
+    return `<div class="auth"><div class="auth-form"><div class="auth-in" style="max-width:460px"><form class="col st" onsubmit="return false">
+      <div><button class="btn txt" data-a="rg2.back">${icon("arrow_back_rounded")}Kembali ke halaman masuk</button></div><div class="sp8"></div>
+      <div class="row jc">${C.logo(80)}</div><div class="sp16"></div><h1 class="hm" style="margin:0">Daftar akun Dokter</h1><div class="sp8"></div>
+      <p class="bl c2" style="margin:0">Untuk dokter yang praktik di Klinik Gigi 2000 Tiga: memindai QR pasien dan mengisi rekam medis.</p><div class="sp24"></div><div class="sp24"></div>
+      ${C.field({ label: "Nama lengkap", hint: "Mis. drg. Rina Kartika", preIcon: "badge_outlined", value: f.name, onInput: "rg2.name", error: e.name, autocapitalize: "words", autocomplete: "name" })}<div class="sp8"></div>
+      ${C.field({ label: "Email", hint: "nama@email.com", preIcon: "mail_outline_rounded", type: "email", value: f.email, onInput: "rg2.email", error: e.email, spellcheck: false, autocomplete: "email" })}<div class="sp8"></div>
+      ${C.field({ label: "Nomor STR", helper: "Surat Tanda Registrasi, 16 digit", preIcon: "verified_outlined", inputmode: "numeric", value: f.str, onInput: "rg2.str", error: e.str })}<div class="sp8"></div>
+      ${C.dropdown({ label: "Spesialisasi", preIcon: "medical_services_outlined", value: f.sp, onPick: "rg2.sp", options: Object.entries(KG.SPECIALTY).map(([k, v]) => ({ value: k, label: v[0] })) })}<div class="sp16"></div><div class="sp8"></div>
+      <div class="bs c2">Jadwal praktik (hari, cabang, jam) diatur nanti di Profil Saya setelah masuk, lalu disetujui admin klinik.</div><div class="sp16"></div>
+      ${C.field({ label: "Username", hint: "Mis. dokter.rina", helper: "4–20 karakter: huruf kecil, angka, . atau _", preIcon: "person_outline_rounded", value: f.user, onInput: "rg2.user", error: e.user, spellcheck: false, autocapitalize: "none", autocomplete: "username" })}<div class="sp8"></div>
+      ${C.field({ label: "Kata sandi", helper: "Minimal 8 karakter, gabungan huruf dan angka", type: f.obscure ? "password" : "text", preIcon: "lock_outline_rounded", value: f.pass, onInput: "rg2.pass", error: e.pass, suffix: eye, autocomplete: "new-password" })}<div class="sp8"></div>
+      ${C.field({ label: "Ulangi kata sandi", type: f.obscure ? "password" : "text", preIcon: "lock_outline_rounded", value: f.confirm, onInput: "rg2.confirm", error: e.confirm, autocomplete: "new-password" })}<div class="sp8"></div>
+      ${C.field({ label: "Kode registrasi klinik", helper: "Diberikan pengelola klinik", preIcon: "key_outlined", value: f.code, onInput: "rg2.code", onEnter: "rg2.submit", error: e.code, autocapitalize: "characters" })}
+      ${f.error ? `<div class="sp8"></div><div class="row gap8" role="alert">${icon("error_outline_rounded", 18, "cD")}<div class="grow bs cD">${esc(f.error)}</div></div>` : ""}
+      <div class="sp16"></div><button class="btn fill" data-a="rg2.submit">Daftar sebagai Dokter</button>
+    </form></div></div>${innerWidth >= 1000 ? sideImage() : ""}</div>`;
+  }
+  KG.on({
+    i: { "rg2.name"(v) { W.form.reg.name = v; }, "rg2.email"(v) { W.form.reg.email = v; }, "rg2.str"(v) { W.form.reg.str = v; }, "rg2.user"(v) { W.form.reg.user = v; }, "rg2.pass"(v) { W.form.reg.pass = v; }, "rg2.confirm"(v) { W.form.reg.confirm = v; }, "rg2.code"(v) { W.form.reg.code = v; } },
+    c: { "rg2.sp"(v) { W.form.reg.sp = v; render(); } },
+    enter: { "rg2.submit"() { regSubmit(); } },
+    a: { "rg2.eye"() { W.form.reg.obscure = !W.form.reg.obscure; render(); }, "rg2.back"() { W.view = "main"; render(); }, "rg2.submit"() { regSubmit(); } },
+  });
+  function regSubmit() {
+    const f = W.form.reg, V = KG.Validators;
+    f.error = null;
+    f.e = {
+      name: V.fullName(f.name), email: V.email(f.email), str: /^\d{16}$/.test(f.str.replace(/ /g, "")) ? null : "Nomor STR harus 16 digit angka.",
+      user: A.usernameError(f.user), pass: A.passwordError(f.pass), confirm: f.confirm !== f.pass ? "Kata sandi tidak sama." : null, code: f.code.trim() ? null : "Masukkan kode registrasi klinik.",
     };
-    KG.play(motion, apply, motion === "forward" || motion === "back");
+    if (Object.values(f.e).some(Boolean)) { render(); return; }
+    const err = A.registerDoctor({ username: f.user, password: f.pass, fullName: f.name, email: f.email, specialty: f.sp, code: f.code });
+    if (err) { f.error = err; render(); return; }
+    W.view = "main"; W.form.reg = null;
   }
 
-  function go(page) {
-    const order = NAV.map(([id]) => id);
-    const from = order.indexOf(ui.page);
-    const to = order.indexOf(page);
-    const motion = to === from ? "none" : to < from ? "back" : "forward";
-    ui.page = page;
-    ui.nav = false;
-    ui.error = "";
-    history.replaceState(null, "", `#${page}`);
-    render({ motion });
+  // ================================================================ GANTI KATA SANDI
+  KG.pwForm = function (forced, key) {
+    const f = (W.form[key] = W.form[key] || { cur: "", next: "", confirm: "", obscure: true });
+    const eye = `<button type="button" class="ibtn" data-a="pw2.eye" data-arg="${key}" data-tip="${f.obscure ? "Tampilkan kata sandi" : "Sembunyikan kata sandi"}">${icon(f.obscure ? "visibility_outlined" : "visibility_off_outlined")}</button>`;
+    const fld = (k, label, o = {}) => C.field({ label, type: f.obscure ? "password" : "text", preIcon: "lock_outline_rounded", value: f[k], onInput: "pw2.in", key: `${key}|${k}`, suffix: eye, ...o });
+    return `<div class="col st">${fld("cur", forced ? "Kata sandi sementara" : "Kata sandi saat ini", { autofocus: true, autocomplete: "current-password" })}<div class="sp12"></div>${fld("next", "Kata sandi baru", { helper: "Minimal 8 karakter, gabungan huruf dan angka", autocomplete: "new-password" })}<div class="sp12"></div>${fld("confirm", "Ulangi kata sandi baru", { onEnter: "pw2.save", autocomplete: "new-password" })}${f.error ? `<div class="sp8"></div><div class="bs cD">${esc(f.error)}</div>` : ""}<div class="sp16"></div><button class="btn fill" data-a="pw2.save" data-arg="${key}">Simpan kata sandi</button></div>`;
+  };
+  KG.on({
+    i: { "pw2.in"(v, el) { const [key, k] = el.dataset.k.split("|"); W.form[key][k] = v; } },
+    enter: { "pw2.save"(v, el) { pwSave(el.dataset.k.split("|")[0]); } },
+    a: {
+      "pw2.eye"(key) { W.form[key].obscure = !W.form[key].obscure; rerenderPw(key); },
+      "pw2.save"(key) { pwSave(key); },
+    },
+  });
+  function rerenderPw(key) { if (key === "pwDlg" && W.pwCtx) W.pwCtx.render(); else render(); }
+  function pwSave(key) {
+    const f = W.form[key];
+    const err = A.changePassword({ current: f.cur, next: f.next, confirm: f.confirm });
+    if (err) { f.error = err; rerenderPw(key); return; }
+    K.toast("Kata sandi diganti.");
+    W.form[key] = null;
+    if (key === "pwDlg" && W.pwCtx) W.pwCtx.close();
+    else render();
+  }
+  KG.changePasswordDialog = function () {
+    if (!A.currentUsername) { K.toast("Kata sandi akun ini dikelola klinik.", true); return; }
+    W.form.pwDlg = null;
+    ui.modal((ctx) => { W.pwCtx = ctx; return `<div class="d-title">Ganti kata sandi</div><div class="d-body plain" style="width:420px;max-width:100%">${KG.pwForm(false, "pwDlg")}</div>`; }, { onOpen: (ctx) => { W.pwCtx = ctx; } }).then(() => { W.pwCtx = null; });
+  };
+  function forcedPw() {
+    return `<div class="center-page"><div style="max-width:420px;width:100%" class="col st"><div class="row jc">${C.logo(80)}</div><div class="sp16"></div><h1 class="hm" style="margin:0">Ganti kata sandi</h1><div class="sp8"></div>
+      <p class="bl c2" style="margin:0">Halo ${esc(A.staffName || "")}, Anda masuk dengan kata sandi sementara dari pengelola. Buat kata sandi baru sebelum mulai bekerja.</p><div class="sp24"></div>${KG.pwForm(true, "pwForced")}<div class="sp8"></div><button class="btn txt" data-a="sh.signout">Keluar</button></div></div>`;
   }
 
-  document.addEventListener("click", (event) => {
-    const btn = event.target.closest("[data-act]");
-    if (!btn) return;
-    const ses = session();
-    const act = btn.dataset.act;
-    if (act === "fill") {
-      const user = document.getElementById("user");
-      const pass = document.getElementById("pass");
-      if (user && pass) { user.value = btn.dataset.user; pass.value = "demo123"; user.focus(); }
-      return;
-    }
-    if (act === "logout") { setSession(null); ui.modal = null; render({ motion: "back" }); return; }
-    if (act === "reset") { KG.reset(); ui.modal = null; KG.toast("Data demo dikembalikan ke awal."); render(); return; }
-    if (act === "nav") { ui.nav = true; render({ motion: "forward" }); return; }
-    if (act === "nav-close") { ui.nav = false; render({ motion: "back" }); return; }
-    if (act === "go") { go(btn.dataset.page); return; }
-    if (act === "close-modal" || act === "close-res") {
-      if (act === "close-res") ui.resId = null;
-      ui.modal = null;
-      render({ motion: act === "close-modal" ? "none" : "fade" });
-      return;
-    }
-    if (act === "open-res") { ui.resId = btn.dataset.id; ui.page = "reservasi"; render(); return; }
-    if (act === "filter") { ui.filter = btn.dataset.id; render(); return; }
-    if (act === "open-patient") { ui.patientId = btn.dataset.id; render(); return; }
-    if (act === "thread") { ui.thread = btn.dataset.id; KG.markThread(ui.thread, true); render(); return; }
-    if (act === "modal") { ui.modal = { type: btn.dataset.id }; render({ motion: "none" }); return; }
-    if (act === "screen") { ui.modal = { type: "screen" }; render({ motion: "none" }); return; }
-    if (act === "checkin") {
-      const result = KG.checkIn(btn.dataset.id);
-      if (!result.ok) { KG.toast(result.error); return; }
-      ui.modal = { type: "printed", code: result.ticket.code, name: peopleName(result.ticket.patientId) };
-      KG.toast(`Tiket ${result.ticket.code} terbit.`);
-      render();
-      return;
-    }
-    if (act === "cancel") {
-      const result = KG.cancelReservation(btn.dataset.id);
-      KG.toast(result.ok ? "Reservasi dibatalkan." : result.error);
-      return;
-    }
-    if (act === "noshow") {
-      const result = KG.markNoShow(btn.dataset.id);
-      KG.toast(result.ok ? "Ditandai tidak hadir." : result.error);
-      return;
-    }
-    if (act === "queue") {
-      const result = KG.queueAct(btn.dataset.id, btn.dataset.next);
-      if (!result.ok) KG.toast(result.error);
-      return;
-    }
-    if (act === "toggle-open") {
-      const branch = KG.branch(branchId());
-      KG.setBranchOpen(branchId(), !branch.open);
-      return;
-    }
-    if (act === "approve" || act === "reject") {
-      KG.decideRequest(btn.dataset.id, act === "approve" ? "approved" : "rejected", ses.name);
-      KG.toast(act === "approve" ? "Pengajuan disetujui." : "Pengajuan ditolak.");
-      return;
-    }
-    if (act === "profile") { ui.profile = true; render({ motion: "forward" }); return; }
-    if (act === "profile-back") { ui.profile = false; render({ motion: "back" }); return; }
-    if (act === "select-ticket") { ui.ticketId = btn.dataset.id; ui.error = ""; render(); return; }
-    if (act === "template") {
-      ui.exam = { ...(TEMPLATES[btn.dataset.service] || TEMPLATES.service_general) };
-      render();
-      return;
-    }
-    if (act === "scan-next") {
-      const next = KG.queue(branchId()).find((t) => ["waiting", "called"].includes(t.status) && (!t.doctorId || t.doctorId === ses.doctorId));
-      if (!next) { ui.error = "Tidak ada antrean yang bisa dipindai."; render(); return; }
-      const result = KG.doctorScan(ses.doctorId, branchId(), next.code);
-      if (!result.ok) { ui.error = result.error; render(); return; }
-      ui.ticketId = result.ticket.id;
-      ui.error = "";
-      render();
-    }
+  // ================================================================ SHELL ADMIN
+  const NAV_ICON = {
+    dashboard: "space_dashboard_rounded", reservations: "event_note_rounded", checkIn: "how_to_reg_rounded", queue: "confirmation_number_rounded", floorPlan: "map_rounded",
+    patients: "people_alt_rounded", members: "workspace_premium_rounded", doctors: "medical_services_rounded", services: "healing_rounded", settings: "storefront_rounded",
+    push: "campaign_rounded", patientChat: "forum_rounded", techSupport: "engineering_rounded", approvals: "fact_check_rounded", staff: "manage_accounts_rounded",
+  };
+  const unreadFor = (p) => p === "patientChat" ? db.patientThreads().reduce((n, th) => n + db.unreadIn(th, true), 0) : p === "approvals" ? A.pendingRequests.length : p === "techSupport" ? db.unreadIn(KG.techThread(A.branchId), false) : 0;
+  function shell() {
+    const canToggle = innerWidth >= 1180, compact = innerWidth < 1180 || A.sidebarCollapsed;
+    const pages = Object.keys(KG.PAGES).filter((p) => p !== "staff" || A.canSwitchBranch);
+    const nav = pages.map((p) => {
+      const sel = A.page === p, n = unreadFor(p);
+      return `<button class="navitem${sel ? " on" : ""}" data-a="sh.go" data-arg="${p}" aria-current="${sel ? "page" : "false"}"${compact ? ` data-tip="${esc(KG.PAGES[p])}"` : ""} aria-label="${esc(KG.PAGES[p])}"><span class="ni-ico">${icon(NAV_ICON[p], 20)}${n ? `<span class="nbadge">${n}</span>` : ""}</span>${compact ? "" : `<span class="ni-lbl ell">${esc(KG.PAGES[p])}</span>`}</button>`;
+    }).join("");
+    const page = KG.pages[A.page] ? KG.pages[A.page]() : `<div style="padding:32px">${esc(KG.PAGES[A.page])}</div>`;
+    const pk = `${A.page}-${A.branchId}`;
+    return `<div class="ashell"><aside class="sidebar${compact ? " compact" : ""}"><div class="sb-brand">${C.logo(44)}${compact ? "" : `<div class="grow" style="min-width:0"><div class="ts ell">Klinik Gigi 2000 Tiga</div><div class="bs">Admin Klinik</div></div>`}</div><div class="sp8"></div><nav class="sb-nav" aria-label="Menu admin">${nav}</nav>${canToggle ? `<div class="row jc" style="padding-bottom:8px"><button class="ibtn" data-a="sh.toggle" data-tip="${compact ? "Lebarkan sidebar" : "Ciutkan sidebar"}">${icon(compact ? "keyboard_double_arrow_right_rounded" : "keyboard_double_arrow_left_rounded")}</button></div>` : ""}</aside>
+      <div class="amain">${topBar()}<div class="acontent${W.pageAnim !== pk ? " page-in" : ""}" data-k="pg-${esc(pk)}" data-scroll="pg">${page}</div></div></div>`;
+  }
+  function topBar() {
+    const roomy = innerWidth - (innerWidth < 1180 || A.sidebarCollapsed ? 77 : 249) >= 1100;
+    const branch = A.canSwitchBranch
+      ? `<div class="tb-branch">${C.dropdown({ value: A.branchId, onPick: "sh.branch", options: KG.BRANCHES.map((b) => ({ value: b.id, label: `Cabang ${b.name}` })), cls: "plain" }).replace('class="field floating dropdown', 'class="field dropdown plain')}</div>`
+      : `<span class="ts ell" data-tip="Admin Cabang hanya mengelola cabang yang ditugaskan" style="max-width:${roomy ? 220 : 170}px">Cabang ${esc(A.branchName)}</span>`;
+    const n = A.unreadCount;
+    return `<header class="topbar">${icon("storefront_rounded", 20, "c2")}<span class="hs8"></span>${branch}${roomy ? `<span class="hs16"></span><span class="bm c2 ell">${esc(IdDate.long(A.today))}</span>` : ""}<span class="grow"></span>
+      <div class="tb-search" style="max-width:${roomy ? 300 : 200}px">${C.field({ id: "tb-q", hint: "Cari nama, telepon, kode", preIcon: "search_rounded", value: "", onEnter: "sh.search", dense: true, autocomplete: "off" })}</div><span class="hs8"></span>
+      <button class="ibtn" data-a="sh.notices" data-tip="Notifikasi (${n} belum dibaca)" aria-label="Notifikasi">${icon("notifications_none_rounded")}${n ? `<span class="mbadge red">${n}</span>` : ""}</button><span class="hs8"></span>
+      <button class="tb-acc" data-a="sh.acc" data-tip="Akun admin"><span class="cav" style="width:36px;height:36px">${icon("person_rounded", 22)}</span>${roomy ? `<span class="col" style="align-items:flex-start;margin-left:8px"><span class="ll">${esc(A.staffName || KG.ROLE[A.role] || "")}</span><span class="bs">${A.canSwitchBranch ? "Semua cabang" : A.staffName ? "Admin Cabang" : "Resepsionis"}</span></span>` : ""}${icon("expand_more_rounded")}</button></header>`;
+  }
+  const NOTICE_ICON = { newReservation: "event_available_rounded", changed: "edit_calendar_rounded", checkIn: "how_to_reg_rounded", queue: "confirmation_number_rounded", announcement: "campaign_rounded", approval: "fact_check_rounded" };
+  KG.on({
+    a: {
+      "sh.go"(p) { A.go(p); },
+      "sh.toggle"() { A.toggleSidebar(); },
+      "sh.signout"() { A.signOut(); },
+      async "sh.acc"(_, el) {
+        const v = await ui.menu(el, [{ label: "Ganti kata sandi", value: "pw" }, { label: "Kembalikan data awal", value: "reset" }, { label: "Keluar", value: "out" }], { alignRight: true, minWidth: 200 });
+        if (v === "pw") KG.changePasswordDialog();
+        else if (v === "reset") {
+          if (await ui.confirm({ title: "Kembalikan data awal?", message: "Semua reservasi, antrean, dan perubahan hari ini kembali ke data awal, di semua tab admin dan aplikasi pasien.", confirmLabel: "Reset data", destructive: true })) { A.resetDemo(); K.toast("Data dikembalikan ke kondisi awal."); }
+        } else if (v === "out") {
+          if (await ui.confirm({ title: "Keluar dari admin?", message: "Semua perubahan hari ini dihapus.", confirmLabel: "Keluar", icon: "logout_rounded" })) A.signOut();
+        }
+      },
+      "sh.notices"(_, el) { openNotices(el); },
+    },
+    c: { "sh.branch"(v) { A.switchBranch(v); K.toast(`Cabang aktif: ${A.branchName}`); } },
+    enter: { "sh.search"(v, el) { A.search(el.value); el.value = ""; } },
   });
+  function openNotices(anchor) {
+    const r = anchor.getBoundingClientRect();
+    const layer = document.createElement("div");
+    layer.style.cssText = "position:fixed;inset:0;z-index:1599";
+    const m = document.createElement("div");
+    m.className = "menu notices";
+    m.style.cssText = `top:${r.bottom + 8}px;left:${Math.max(8, Math.min(innerWidth - 388, r.left - 300))}px;width:380px`;
+    const draw = () => {
+      const list = A.notices.slice(0, 12);
+      m.innerHTML = `<div class="row" style="padding:8px 8px 4px 16px"><div class="grow ts">Notifikasi</div><button class="btn txt" data-n="all"${A.unreadCount ? "" : " disabled"}>Tandai semua dibaca</button></div><div class="nlist">${list.map((n, i) => `<button class="mitem nitem" data-n="${i}">${icon(NOTICE_ICON[n.kind] || "notifications_rounded", 24, "", `color:${n.read ? "var(--c-text-2)" : "var(--c-action)"}`)}<span class="grow" style="width:270px"><span class="ll d-b${n.read ? "" : " w7"}">${esc(n.title)}</span><span class="bs d-b clamp2">${esc(n.body)} · ${IdDate.time(n.at)}</span></span>${n.read ? "" : '<span class="udot" aria-label="Belum dibaca"></span>'}</button>`).join("")}</div><div class="bs" style="padding:4px 16px 12px">Notifikasi operasional cabang ini.</div>`;
+      m._list = list;
+    };
+    draw();
+    document.body.append(layer, m);
+    const off = A.listen(draw);
+    const close = () => { off(); layer.remove(); m.remove(); };
+    layer.addEventListener("pointerdown", close);
+    m.addEventListener("click", (e) => {
+      const b = e.target.closest("[data-n]");
+      if (!b) return;
+      if (b.dataset.n === "all") { A.markAllRead(); return; }
+      const n = m._list[+b.dataset.n];
+      A.markRead(n);
+      if (n.kind === "approval") { close(); A.go("approvals"); }
+    });
+    document.addEventListener("keydown", function esc(e) { if (e.key === "Escape") { close(); document.removeEventListener("keydown", esc); } });
+  }
 
-  document.addEventListener("submit", (event) => {
-    const form = event.target;
-    if (!(form instanceof HTMLFormElement)) return;
-    event.preventDefault();
-    if (!form.reportValidity()) return;
-    const data = Object.fromEntries(new FormData(form));
-    const ses = session();
-    if (form.dataset.form === "login") {
-      const result = KG.loginStaff(data.username, data.password);
-      if (!result.ok) { ui.error = result.error; render(); return; }
-      setSession(result.session);
-      ui.error = "";
-      ui.page = "dashboard";
-      render();
-      return;
-    }
-    if (form.dataset.form === "walkin") {
-      const result = KG.walkIn({ branchId: branchId(), name: data.name, phone: data.phone, serviceId: data.serviceId, member: form.member?.checked });
-      if (!result.ok) { ui.error = result.error; render(); return; }
-      ui.error = "";
-      ui.modal = { type: "printed", code: result.ticket.code, name: data.name };
-      form.reset();
-      render();
-      return;
-    }
-    if (form.dataset.form === "wa") {
-      const result = KG.addWhatsApp({ name: data.name, phone: data.phone, serviceId: data.serviceId, date: data.date, branchId: branchId() });
-      ui.modal = null;
-      if (!result.ok) { KG.toast(result.error); return; }
-      ui.resId = result.reservation.id;
-      KG.toast(`Reservasi ${result.reservation.code} terjadwal.`);
-      render();
-      return;
-    }
-    if (form.dataset.form === "record") {
-      const result = KG.updateRecord(data.id, { diagnosis: data.diagnosis });
-      KG.toast(result.ok ? "Diagnosis diperbarui." : result.error);
-      return;
-    }
-    if (form.dataset.form === "push") {
-      const result = KG.sendPush({
-        title: data.title,
-        body: data.body,
-        audience: data.audience,
-        branchId: form.allbranches?.checked ? null : branchId(),
-        author: ses.name,
-      });
-      if (!result.ok) { KG.toast(result.error); return; }
-      form.reset();
-      KG.toast("Notifikasi terkirim.");
-      render();
-      return;
-    }
-    if (form.dataset.form === "chat") {
-      KG.addChat(data.thread, true, ses.name, data.text);
-      KG.markThread(data.thread, true);
-      render();
-      return;
-    }
-    if (form.dataset.form === "tech") {
-      const thread = KG.techThread(branchId());
-      KG.addChat(thread, false, ses.name, data.text);
-      setTimeout(() => {
-        KG.addChat(thread, true, "Admin Teknis", "Baik, laporan diterima. Kami cek dari jarak jauh dan kabari lagi bila perlu tindakan di tempat.");
-      }, 700);
-      render();
-      return;
-    }
-    if (form.dataset.form === "scan") {
-      const result = KG.doctorScan(ses.doctorId, branchId(), data.code);
-      if (!result.ok) { ui.error = result.error; render(); return; }
-      ui.ticketId = result.ticket.id;
-      ui.error = "";
-      render();
-      return;
-    }
-    if (form.dataset.form === "exam") {
-      const result = KG.completeExam(ses.doctorId, ui.ticketId, { ...ui.exam, ...data, findings: ui.exam.findings || [] });
-      if (!result.ok) { ui.error = result.error; KG.toast(result.error); return; }
-      ui.ticketId = null;
-      ui.exam = {};
-      ui.error = "";
-      KG.toast("Pemeriksaan selesai dan rekam medis tersimpan.");
-      render();
-      return;
-    }
-    if (form.dataset.form === "request") {
-      const result = KG.addRequest({ doctorId: ses.doctorId, summary: `Mengubah spesialisasi menjadi ${data.specialty}.`, patch: { specialty: data.specialty } });
-      KG.toast(result.ok ? "Pengajuan terkirim ke admin." : result.error);
-      render();
-    }
-  });
+  // ================================================================ DASHBOARD
+  KG.pages = {};
+  KG.pages.dashboard = function () {
+    const wide = innerWidth - 249 >= 1100, cols = innerWidth - 249 >= 1000 ? 5 : 3;
+    const cards = [
+      K.summary({ label: "Reservasi Hari Ini", value: A.countToday, note: "Semua status, jadwal hari ini", icon: "event_note_rounded", action: "sh.go", arg: "reservations" }),
+      K.summary({ label: "Terjadwal", value: A.countScheduled, note: "Belum check-in hari ini", icon: "schedule_rounded", action: "db.ci", arg: "0" }),
+      K.summary({ label: "Sudah Check-in", value: A.countCheckedIn, note: "Tiket antrean terbit hari ini", icon: "how_to_reg_rounded", accent: "var(--c-success)" }),
+      K.summary({ label: "Antrean Berjalan", value: A.countRunning, note: "Menunggu, dipanggil, dilayani", icon: "confirmation_number_rounded" }),
+      K.summary({ label: "Tidak Hadir", value: A.countNoShow, note: "Ditandai manual (no-show)", icon: "person_off_rounded", accent: "var(--c-danger)" }),
+    ];
+    const rows = A.activeTickets;
+    const row = (cells, cls = "") => `<div class="trow ${cls}" style="grid-template-columns:2fr 4fr 3fr 2fr 3fr">${cells.join("")}</div>`;
+    const queue = K.panel({ title: "Antrean Aktif Hari Ini", subtitle: "Urutan sementara: waktu check-in, member di jalur prioritas", pad: "0" }, rows.length
+      ? row(["Nomor", "Pasien", "Layanan", "Check-in", "Status"].map((x) => K.colHead(x)), "thead") + rows.map((q) => row([
+        `<div class="row"><span class="tm ell" style="color:${q.priority ? "var(--c-brand-red)" : "var(--c-action)"}">${esc(q.queueCode)}</span>${q.priority ? `<span style="margin-left:4px" data-tip="Member · jalur prioritas">${icon("workspace_premium_rounded", 16, "", "color:var(--c-brand-red)")}</span>` : ""}</div>`,
+        `<span class="bm clamp2">${esc(A.patientNameOf(q))}</span>`, `<span class="bm ell">${esc(K.svcName(A.serviceIdOf(q)))}</span>`, `<span class="bm ell">${IdDate.time(q.checkedInAt)} WIB</span>`, `<div>${C.queueBadge(q.status)}</div>`,
+      ], q.status === "inTreatment" ? "rowhl" : "")).join("")
+      : `<div style="padding:24px">${C.empty({ compact: true, icon: "event_seat_rounded", title: "Belum ada antrean aktif", message: "Nomor antrean muncul setelah pasien check-in." })}</div>`);
+    const latest = K.panel({ title: "Reservasi Terbaru", subtitle: "Masuk dari aplikasi & WhatsApp, langsung terjadwal", trailing: `<button class="btn txt" data-a="sh.go" data-arg="reservations">Lihat semua</button>`, pad: "0 0 8px" },
+      A.latestReservations.slice(0, 6).map((r) => `<button class="lrow" data-a="db.rsv" data-arg="${esc(r.id)}"><div class="grow" style="min-width:0"><div class="wrap ac gap8"><span class="ll cA">${esc(r.reservationCode)}</span>${K.sourceBadge(r.source)}</div><div class="sp2"></div><div class="ts">${esc(r.patientName)} · ${esc(K.svcName(r.serviceId))}</div><div class="bs">${IdDate.dateTime(r.requestedDateTime)}</div></div>${C.resBadge(r.status)}</button>`).join(""));
+    return `<div class="pg">${K.header(`Dashboard Operasional · ${A.branchName}`, `${KG.greeting()}, ${KG.ROLE[A.role]}. Reservasi langsung terjadwal; nomor antrean dibuat setelah check-in.`,
+      K.btn("Tambah Reservasi WA", "db.wa", { icon: "add_rounded" }) + K.btn("Walk-in", "db.ci", { icon: "directions_walk_rounded", arg: "1" }) + K.btn("Lihat Antrean", "sh.go", { icon: "format_list_numbered_rounded", arg: "queue" }) + K.btn("Check-in", "db.ci", { kind: "fill", icon: "how_to_reg_rounded", arg: "0" }))}
+      <div class="cardgrid" style="grid-template-columns:repeat(${cols},1fr)">${cards.join("")}</div><div class="sp20"></div>
+      ${wide ? `<div class="row top gap20"><div style="flex:3;min-width:0">${queue}</div><div style="flex:2;min-width:0">${latest}</div></div>` : queue + '<div class="sp20"></div>' + latest}</div>`;
+  };
+  KG.on({ a: { "db.ci"(tab) { A.go("checkIn", { tab: +tab }); }, "db.rsv"(id) { A.go("reservations", { reservationId: id }); }, "db.wa"() { KG.showWhatsAppForm && KG.showWhatsAppForm(); } } });
 
-  document.addEventListener("input", (event) => {
-    const target = event.target;
-    if (target.id === "q") { ui.q = target.value; ui.keepScroll = true; render(); }
-    if (target.dataset.exam) ui.exam[target.dataset.exam] = target.value;
-  });
-  document.addEventListener("change", (event) => {
-    if (event.target.id === "branch") {
-      const ses = session();
-      setSession({ ...ses, branchId: event.target.value });
-      ui.resId = null;
-      ui.thread = null;
-      render();
-    }
-  });
-  modal.addEventListener("close", () => { if (!rendering) ui.modal = null; });
-  modal.addEventListener("click", (event) => { if (event.target === modal) { ui.modal = null; modal.close(); } });
-  KG.on(() => {
-    cancelAnimationFrame(storePaint);
-    storePaint = requestAnimationFrame(() => render({ motion: "none" }));
-  });
-  render();
+  // ------------------------------------------------------------ boot
+  KG.bootClinic = function () {
+    // halaman pertama memudar masuk; animasi halaman diputar saat menu berganti
+    let lastPk = null;
+    A.listen(() => { const pk = `${A.page}-${A.branchId}`; if (pk !== lastPk) { W.pageAnim = null; lastPk = pk; setTimeout(() => { W.pageAnim = pk; }, 0); } });
+    render();
+  };
 })();
