@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://ndawinata.github.io/klinik-gigi-2000-tiga/sitemap.xml

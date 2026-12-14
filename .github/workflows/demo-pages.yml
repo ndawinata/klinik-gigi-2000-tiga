@@ -26,7 +26,7 @@ jobs:
       - name: Siapkan situs
         run: |
           mkdir _site
-          cp index.html pasien.html klinik.html .nojekyll _site/
+          cp index.html pasien.html klinik.html robots.txt sitemap.xml .nojekyll _site/
           cp -R css js assets fonts _site/
       - name: Upload
         uses: actions/upload-pages-artifact@v3
