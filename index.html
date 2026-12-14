@@ -3,6 +3,16 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="text-scale" content="scale">
+  <meta name="color-scheme" content="light dark">
+  <script>
+    try {
+      var savedScheme = localStorage.getItem("color-scheme");
+      if (savedScheme === "light" || savedScheme === "dark") {
+        document.querySelector('meta[name="color-scheme"]').content = savedScheme;
+      }
+    } catch (e) {}
+  </script>
   <title>Klinik Gigi 2000 Tiga — Demo</title>
   <meta name="description" content="Demo aplikasi pasien dan web klinik Klinik Gigi 2000 Tiga. Reservasi, check-in, antrean, dan ruang dokter. Data fiktif, tanpa server.">
   <meta name="theme-color" content="#3A6FD8">
@@ -45,6 +55,7 @@
   <header class="portal-bar">
     <img src="assets/logo-klinik-gigi-2000-tiga.png" width="44" height="44" alt="">
     <span>Klinik Gigi 2000 Tiga</span>
+    <span data-theme-slot></span>
   </header>
   <main class="portal-main" id="isi">
     <p class="eyebrow">Demo statis</p>
@@ -102,5 +113,6 @@
     </section>
   </main>
   <footer class="portal-foot">Data fiktif, tersimpan hanya di peramban ini. Bukan layanan klinik yang sedang beroperasi.</footer>
+  <script src="js/theme.js"></script>
 </body>
 </html>

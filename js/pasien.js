@@ -113,6 +113,7 @@
   function authView() {
     if (ui.auth === "daftar") {
       return `<main class="auth-main">
+        <div class="theme-row">${themeToggle()}</div>
         <img class="logo-xl" src="assets/logo-klinik-gigi-2000-tiga.png" alt="">
         <h1 class="center">Daftar</h1>
         <p class="muted center">Akun pasien umum. Tersimpan di peramban ini.</p>
@@ -131,6 +132,7 @@
       </main>`;
     }
     return `<main class="auth-main">
+      <div class="theme-row">${themeToggle()}</div>
       <img class="logo-xl" src="assets/logo-klinik-gigi-2000-tiga.png" alt="">
       <h1 class="center">Selamat datang</h1>
       <p class="muted center">Cari cabang, ajukan reservasi, dan pantau antrean Klinik Gigi 2000 Tiga.</p>
@@ -161,13 +163,14 @@
         <p class="eyebrow">${KG.esc(KG.greeting())}</p>
         <h1 class="hello">Halo, ${KG.esc(displayName(ses))}</h1>
       </div>
+      ${themeToggle()}
       <button class="icon-btn" type="button" data-act="chat" aria-label="Chat admin klinik">${KG.icon("chat")}${chat ? `<span class="dot">${chat}</span>` : ""}</button>
       <button class="icon-btn" type="button" data-act="notif" aria-label="Notifikasi">${KG.icon("bell")}${bell ? `<span class="dot">${bell}</span>` : ""}</button>
     </header>`;
   }
 
   function pageHeader(title, back) {
-    return `<header class="topbar">${back ? `<button class="icon-btn" type="button" data-act="back" aria-label="Kembali">${KG.icon("back")}</button>` : ""}<h1>${KG.esc(title)}</h1></header>`;
+    return `<header class="topbar">${back ? `<button class="icon-btn" type="button" data-act="back" aria-label="Kembali">${KG.icon("back")}</button>` : ""}<h1 class="grow">${KG.esc(title)}</h1>${themeToggle()}</header>`;
   }
 
   function activeCard(res) {
@@ -178,7 +181,7 @@
       <div class="spread"><h2>${KG.esc(service?.name || "Reservasi")}</h2>${KG.badge(ticket ? ticket.status : res.status)}</div>
       <p>${KG.esc(branch?.name || "")}</p>
       <p class="muted small">${KG.esc(KG.visitLabel(res.at))}</p>
-      ${ticket ? `<p class="queue-code" style="font-size:40px">${KG.esc(ticket.code)}</p><button class="btn btn-primary btn-block" type="button" data-act="open-ticket" data-id="${ticket.id}">Lihat tiket</button>` : `<button class="btn btn-primary btn-block" type="button" data-act="tab" data-tab="reservasi">Lihat reservasi</button>`}
+      ${ticket ? `<p class="queue-code">${KG.esc(ticket.code)}</p><button class="btn btn-primary btn-block" type="button" data-act="open-ticket" data-id="${ticket.id}">Lihat tiket</button>` : `<button class="btn btn-primary btn-block" type="button" data-act="tab" data-tab="reservasi">Lihat reservasi</button>`}
     </article>`;
   }
 
@@ -429,7 +432,7 @@
     }
     const messages = KG.chats(person.id).map((msg) => `<div class="bubble${msg.fromStaff ? "" : " mine"}"><p class="who">${KG.esc(msg.sender)}</p><p>${KG.esc(msg.text)}</p><p class="small muted">${KG.esc(KG.fmtTime(msg.at))}</p></div>`).join("");
     return `${pageHeader("Chat admin", true)}<main data-scroll><div class="thread">${messages || `<p class="muted">Belum ada pesan.</p>`}</div></main>
-      <form class="chat-form" data-form="chat" style="padding:12px 16px;background:white;border-top:1px solid var(--border)">
+      <form class="chat-form" data-form="chat" style="padding:12px 16px;background:var(--surface);border-top:1px solid var(--border)">
         <label class="field grow">Pesan<textarea id="chatbox" name="text" required>${KG.esc(ui.chatDraft)}</textarea></label>
         <button class="btn btn-primary" type="submit">Kirim</button>
       </form>`;

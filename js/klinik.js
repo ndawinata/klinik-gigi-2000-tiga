@@ -86,7 +86,7 @@
       </section>
       <section class="login-panel">
         <div class="login-card">
-          <p class="eyebrow">Masuk</p>
+          <div class="spread"><p class="eyebrow">Masuk</p>${themeToggle()}</div>
           <h2>Klinik Gigi 2000 Tiga</h2>
           <form class="stack" data-form="login">
             <label class="field">Username<input id="user" name="username" required autocomplete="username" spellcheck="false"></label>
@@ -125,8 +125,8 @@
     return `<header class="top">
       <button class="icon-btn only-mobile" type="button" data-act="nav" aria-label="Menu">${KG.icon("grid")}</button>
       <div class="grow"><strong>${KG.esc(title)}</strong><p class="small muted">${KG.esc(KG.branch(branchId())?.name || "")} · ${KG.esc(KG.fmtDate(new Date()))}</p></div>
-      ${canSwitch ? `<label class="field" style="min-width:160px">Cabang<select id="branch">${branches.map((b) => `<option value="${b.id}" ${b.id === branchId() ? "selected" : ""}>${KG.esc(b.name)}</option>`).join("")}</select></label>` : ""}
-      ${menuPop(ses)}
+      ${canSwitch ? `<label class="field" style="min-width:min(100%, 11rem)">Cabang<select id="branch">${branches.map((b) => `<option value="${b.id}" ${b.id === branchId() ? "selected" : ""}>${KG.esc(b.name)}</option>`).join("")}</select></label>` : ""}
+      <div class="top-tools">${themeToggle()}${menuPop(ses)}</div>
     </header>`;
   }
 
