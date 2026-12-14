@@ -82,10 +82,11 @@ h1, h2, h3, p { margin: 0; }
   outline-offset: 2px;
 }
 @media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after {
+  html { scroll-behavior: auto; }
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
     animation: none !important;
-    transition: none !important;
-    scroll-behavior: auto !important;
   }
 }
 
@@ -600,9 +601,46 @@ code, .code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-
 .avatar { width: 56px; height: 56px; border-radius: 16px; object-fit: cover; }
 .backdrop { position: fixed; inset: 0; background: rgb(32 40 58 / 40%); border: 0; z-index: 4; }
 .only-mobile { display: none; }
-.demo-accounts { background: var(--subtle); border-radius: 14px; padding: 8px 12px; }
-.demo-accounts summary { cursor: pointer; font-weight: 800; min-height: 36px; }
-.demo-accounts .chip-row { margin: 8px 0; }
+.login-note {
+  background: #f4f7ff;
+  border: 1px dashed #b9cff8;
+  border-radius: 14px;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.login-note-title {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: .06em;
+  text-transform: uppercase;
+  color: var(--action);
+}
+.login-cred {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  width: 100%;
+  min-height: 40px;
+  border: 0;
+  background: white;
+  border-radius: 10px;
+  padding: 8px 10px;
+  cursor: pointer;
+  text-align: left;
+  font: inherit;
+  font-weight: 700;
+}
+.login-cred .cred {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--deep);
+}
 
 @media (max-width: 980px) {
   .choices, .stats, .login-split, .split { grid-template-columns: 1fr; }
@@ -621,4 +659,138 @@ code, .code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-
   .stage { padding: 0; display: block; background: var(--bg); }
   .stage-note { display: none; }
   .phone { width: 100%; height: 100dvh; border: 0; border-radius: 0; box-shadow: none; }
+}
+
+/* Cross-document fade between the portal, patient app, and clinic. */
+@view-transition {
+  navigation: auto;
+}
+
+.phone .app,
+.login-split,
+.workspace > main {
+  view-transition-name: screen;
+}
+.phone .app {
+  view-transition-class: phone-screen;
+}
+
+html:is(
+  :active-view-transition-type(forward),
+  :active-view-transition-type(back),
+  :active-view-transition-type(fade)
+)::view-transition-old(root) {
+  display: none;
+}
+html:is(
+  :active-view-transition-type(forward),
+  :active-view-transition-type(back),
+  :active-view-transition-type(fade)
+)::view-transition-new(root) {
+  animation: none;
+}
+::view-transition-group(screen) {
+  overflow: clip;
+  animation-duration: 380ms;
+  animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+}
+::view-transition-group(.phone-screen) {
+  border-radius: 28px;
+}
+
+@keyframes slide-to-left {
+  to { transform: translateX(-100%); }
+}
+@keyframes slide-from-right {
+  from { transform: translateX(100%); }
+}
+@keyframes slide-to-right {
+  to { transform: translateX(100%); }
+}
+@keyframes slide-from-left {
+  from { transform: translateX(-100%); }
+}
+@keyframes fade-out {
+  to { opacity: 0; }
+}
+@keyframes fade-in {
+  from { opacity: 0; }
+}
+
+html:active-view-transition-type(forward)::view-transition-old(screen) {
+  animation: 380ms cubic-bezier(0.22, 1, 0.36, 1) both slide-to-left;
+}
+html:active-view-transition-type(forward)::view-transition-new(screen) {
+  animation: 380ms cubic-bezier(0.22, 1, 0.36, 1) both slide-from-right;
+}
+html:active-view-transition-type(back)::view-transition-old(screen) {
+  animation: 380ms cubic-bezier(0.22, 1, 0.36, 1) both slide-to-right;
+}
+html:active-view-transition-type(back)::view-transition-new(screen) {
+  animation: 380ms cubic-bezier(0.22, 1, 0.36, 1) both slide-from-left;
+}
+html:active-view-transition-type(fade)::view-transition-old(screen) {
+  animation: 180ms ease both fade-out;
+}
+html:active-view-transition-type(fade)::view-transition-new(screen) {
+  animation: 220ms ease both fade-in;
+}
+
+dialog {
+  opacity: 0;
+  transform: translateY(12px) scale(0.98);
+  transition:
+    opacity 220ms ease,
+    transform 220ms cubic-bezier(0.22, 1, 0.36, 1),
+    display 220ms allow-discrete,
+    overlay 220ms allow-discrete;
+}
+dialog[open] {
+  opacity: 1;
+  transform: none;
+}
+@starting-style {
+  dialog[open] {
+    opacity: 0;
+    transform: translateY(12px) scale(0.98);
+  }
+}
+dialog.screen,
+dialog.screen[open] {
+  transform: none;
+}
+@starting-style {
+  dialog.screen[open] {
+    opacity: 0;
+    transform: none;
+  }
+}
+dialog::backdrop {
+  background: rgb(32 40 58 / 48%);
+  transition:
+    background 220ms ease,
+    display 220ms allow-discrete,
+    overlay 220ms allow-discrete;
+}
+@starting-style {
+  dialog[open]::backdrop {
+    background: rgb(32 40 58 / 0%);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .btn, .icon-btn, .choice, .branch-card, .nav-btn, .item, .chip, .tabbar button {
+    transition: background-color 160ms ease, border-color 160ms ease, color 160ms ease, transform 160ms ease, box-shadow 160ms ease;
+  }
+  .btn:active, .icon-btn:active, .chip:active {
+    transform: scale(0.98);
+  }
+  .choice:hover {
+    transform: translateY(-3px);
+  }
+}
+@media (max-width: 700px) {
+  ::view-transition-group(.phone-screen) {
+    border-radius: 0;
+  }
 }

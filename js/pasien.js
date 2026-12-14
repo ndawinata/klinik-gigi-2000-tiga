@@ -102,14 +102,12 @@
     return `<div class="teeth" aria-hidden="true"><div class="teeth-row">${row(UPPER)}</div><div class="teeth-row">${row(LOWER)}</div></div>${list ? `<ul class="findings">${list}</ul>` : ""}`;
   }
 
-  function demoButtons(kind) {
-    const accounts = kind === "staff"
-      ? []
-      : [
-          ["pasien", "Pasien umum"],
-          ["member", "Member"],
-        ];
-    return `<details class="demo-accounts"><summary>Akun demo</summary><p class="small muted">Kata sandi demo123. Pilih akun untuk mengisi form, lalu tekan Masuk.</p><div class="chip-row">${accounts.map(([user, label]) => `<button type="button" class="chip" data-act="fill" data-user="${user}">${label}</button>`).join("")}</div></details>`;
+  function loginNote(accounts) {
+    return `<aside class="login-note" aria-label="Akun demo">
+      <p class="login-note-title">Akun demo</p>
+      ${accounts.map(([user, label]) => `<button type="button" class="login-cred" data-act="fill" data-user="${user}"><span>${label}</span><span class="cred">${user} / demo123</span></button>`).join("")}
+      <p class="small muted">Ketuk akun untuk mengisi form, lalu tekan Masuk.</p>
+    </aside>`;
   }
 
   function authView() {
@@ -142,7 +140,7 @@
         ${ui.error ? `<p class="form-error" role="alert">${KG.esc(ui.error)}</p>` : ""}
         <button class="btn btn-primary btn-block" type="submit">Masuk</button>
       </form>
-      ${demoButtons()}
+      ${loginNote([["pasien", "Pasien umum"], ["member", "Member"]])}
       <button class="btn btn-ghost btn-block" type="button" data-act="show-register">Belum punya akun? Daftar</button>
       <button class="btn btn-line btn-block" type="button" data-act="guest">Lanjut tanpa akun</button>
       <p class="center small"><a href="index.html">Kembali ke beranda demo</a> · <a href="klinik.html">Web klinik</a></p>
@@ -496,34 +494,47 @@
   }
 
   let rendering = false;
-  function render() {
-    rendering = true;
-    const focus = document.activeElement;
-    const remembered = focus && focus.id && app.contains(focus) ? { id: focus.id, start: focus.selectionStart, end: focus.selectionEnd } : null;
-    const scroller = app.querySelector("[data-scroll]");
-    const top = scroller ? scroller.scrollTop : 0;
-    app.innerHTML = shell();
-    if (ui.modal) {
-      modal.className = "";
-      modal.innerHTML = modalHtml();
-      if (!modal.open) modal.showModal();
-    } else if (modal.open) modal.close();
-    if (!ui.modal && remembered) {
-      const el = document.getElementById(remembered.id);
-      if (el) {
-        el.focus();
-        if (typeof remembered.start === "number" && el.setSelectionRange) {
-          try { el.setSelectionRange(remembered.start, remembered.end); } catch { /* date inputs */ }
+  let storePaint = 0;
+  function render(opts = {}) {
+    cancelAnimationFrame(storePaint);
+    const first = !render.ready;
+    render.ready = true;
+    const motion = opts.motion || (ui.keepScroll || first ? "none" : "fade");
+    const apply = () => {
+      rendering = true;
+      const focus = document.activeElement;
+      const remembered = focus && focus.id && app.contains(focus) ? { id: focus.id, start: focus.selectionStart, end: focus.selectionEnd } : null;
+      const scroller = app.querySelector("[data-scroll]");
+      const top = scroller ? scroller.scrollTop : 0;
+      app.innerHTML = shell();
+      if (ui.modal) {
+        modal.className = "";
+        modal.innerHTML = modalHtml();
+        if (!modal.open) modal.showModal();
+      } else if (modal.open) modal.close();
+      if (!ui.modal && remembered) {
+        const el = document.getElementById(remembered.id);
+        if (el) {
+          el.focus();
+          if (typeof remembered.start === "number" && el.setSelectionRange) {
+            try { el.setSelectionRange(remembered.start, remembered.end); } catch { /* date inputs */ }
+          }
         }
       }
-    }
-    const next = app.querySelector("[data-scroll]");
-    if (next && ui.keepScroll) next.scrollTop = top;
-    ui.keepScroll = false;
-    rendering = false;
+      const next = app.querySelector("[data-scroll]");
+      if (next && ui.keepScroll) next.scrollTop = top;
+      ui.keepScroll = false;
+      rendering = false;
+    };
+    KG.play(motion, apply, motion === "forward" || motion === "back");
   }
 
   function goTab(tab) {
+    const order = TABS.map(([id]) => id);
+    const from = order.indexOf(ui.tab);
+    const to = order.indexOf(tab);
+    const leaving = Boolean(ui.overlay || ui.branchId || ui.lookId);
+    const motion = leaving ? "back" : to === from ? "none" : to < from ? "back" : "forward";
     ui.tab = tab;
     ui.overlay = null;
     ui.branchId = null;
@@ -536,7 +547,7 @@
       ui.draft = prefill(ses);
     }
     history.replaceState(null, "", `#${tab}`);
-    render();
+    render({ motion });
   }
 
   function onAct(btn) {
@@ -553,26 +564,26 @@
       }
       return;
     }
-    if (act === "show-login") { ui.auth = "masuk"; render(); return; }
-    if (act === "show-register") { ui.auth = "daftar"; render(); return; }
+    if (act === "show-login") { ui.auth = "masuk"; render({ motion: "back" }); return; }
+    if (act === "show-register") { ui.auth = "daftar"; render({ motion: "forward" }); return; }
     if (act === "guest") {
       setSession({ guest: true, patientId: null, name: "Tamu", tier: "umum" });
       goTab("beranda");
       return;
     }
-    if (act === "logout") { setSession(null); ui.overlay = null; render(); return; }
+    if (act === "logout") { setSession(null); ui.overlay = null; render({ motion: "back" }); return; }
     if (act === "tab") { goTab(btn.dataset.tab); return; }
     if (act === "back") {
-      if (ui.modal) { ui.modal = null; render(); return; }
-      if (ui.overlay === "record") { ui.overlay = "rekam"; render(); return; }
-      if (ui.overlay) { ui.overlay = null; render(); return; }
-      if (ui.showWalkin) { ui.showWalkin = false; render(); return; }
-      if (ui.lookId) { ui.lookId = null; render(); return; }
-      if (ui.branchId) { ui.branchId = null; render(); return; }
-      if (ui.tab === "reservasi" && ui.step > 0) { ui.step -= 1; render(); return; }
+      if (ui.modal) { ui.modal = null; render({ motion: "none" }); return; }
+      if (ui.overlay === "record") { ui.overlay = "rekam"; render({ motion: "back" }); return; }
+      if (ui.overlay) { ui.overlay = null; render({ motion: "back" }); return; }
+      if (ui.showWalkin) { ui.showWalkin = false; render({ motion: "back" }); return; }
+      if (ui.lookId) { ui.lookId = null; render({ motion: "back" }); return; }
+      if (ui.branchId) { ui.branchId = null; render({ motion: "back" }); return; }
+      if (ui.tab === "reservasi" && ui.step > 0) { ui.step -= 1; render({ motion: "back" }); return; }
       return;
     }
-    if (act === "branch") { ui.branchId = btn.dataset.id; ui.overlay = null; render(); return; }
+    if (act === "branch") { ui.branchId = btn.dataset.id; ui.overlay = null; render({ motion: "forward" }); return; }
     if (act === "start-reserve") { goTab("reservasi"); return; }
     if (act === "reserve-service") {
       goTab("reservasi");
@@ -590,9 +601,8 @@
     }
     if (act === "pick") {
       ui.draft[btn.dataset.key] = btn.dataset.id;
-      if (btn.dataset.key !== "date") ui.step += 1;
-      else ui.step += 1;
-      render();
+      ui.step += 1;
+      render({ motion: "forward" });
       return;
     }
     if (act === "confirm-reserve") {
@@ -619,10 +629,10 @@
       if (!result.ok) { KG.toast(result.error); return; }
       ui.ticketId = result.ticket.id;
       ui.overlay = "tiket";
-      render();
+      render({ motion: "forward" });
       return;
     }
-    if (act === "open-ticket") { ui.ticketId = btn.dataset.id; ui.overlay = "tiket"; render(); return; }
+    if (act === "open-ticket") { ui.ticketId = btn.dataset.id; ui.overlay = "tiket"; render({ motion: "forward" }); return; }
     if (act === "open-res") {
       ui.tab = "reservasi";
       ui.lookId = btn.dataset.id;
@@ -647,19 +657,19 @@
     if (act === "chat") {
       ui.overlay = "chat";
       if (ses?.patientId) KG.markThread(ses.patientId, false);
-      render();
+      render({ motion: "forward" });
       return;
     }
     if (act === "notif") {
       ui.overlay = "notif";
       if (ses?.patientId) KG.markPushesRead(ses.patientId);
-      render();
+      render({ motion: "forward" });
       return;
     }
-    if (act === "overlay") { ui.overlay = btn.dataset.id; render(); return; }
-    if (act === "open-record") { ui.recordId = btn.dataset.id; ui.overlay = "record"; render(); return; }
+    if (act === "overlay") { ui.overlay = btn.dataset.id; render({ motion: "forward" }); return; }
+    if (act === "open-record") { ui.recordId = btn.dataset.id; ui.overlay = "record"; render({ motion: "forward" }); return; }
     if (act === "filter") { ui.filter = btn.dataset.id; render(); return; }
-    if (act === "show-walkin") { ui.showWalkin = true; render(); return; }
+    if (act === "show-walkin") { ui.showWalkin = true; render({ motion: "forward" }); return; }
   }
 
   document.addEventListener("click", (event) => {
@@ -756,6 +766,9 @@
     }
   });
 
-  KG.on(() => render());
+  KG.on(() => {
+    cancelAnimationFrame(storePaint);
+    storePaint = requestAnimationFrame(() => render({ motion: "none" }));
+  });
   render();
 })();

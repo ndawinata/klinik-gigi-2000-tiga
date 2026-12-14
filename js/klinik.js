@@ -94,13 +94,11 @@
             ${ui.error ? `<p class="form-error" role="alert">${KG.esc(ui.error)}</p>` : ""}
             <button class="btn btn-primary" type="submit">Masuk</button>
           </form>
-          <details class="demo-accounts">
-            <summary>Akun demo</summary>
-            <p class="small muted">Kata sandi demo123.</p>
-            <div class="chip-row">
-              ${[["admin.serpong", "Admin Serpong"], ["admin.pusat", "Admin pusat"], ["dokter.arief", "drg. Arief"], ["dokter.nadia", "drg. Nadia"]].map(([user, label]) => `<button type="button" class="chip" data-act="fill" data-user="${user}">${label}</button>`).join("")}
-            </div>
-          </details>
+          <aside class="login-note" aria-label="Akun demo">
+            <p class="login-note-title">Akun demo</p>
+            ${[["admin.serpong", "Admin Serpong"], ["admin.pusat", "Admin pusat"], ["dokter.arief", "drg. Arief"], ["dokter.nadia", "drg. Nadia"]].map(([user, label]) => `<button type="button" class="login-cred" data-act="fill" data-user="${user}"><span>${label}</span><span class="cred">${user} / demo123</span></button>`).join("")}
+            <p class="small muted">Ketuk akun untuk mengisi form. Dokter lain memakai pola yang sama, kata sandi demo123.</p>
+          </aside>
           <p class="small"><a href="index.html">Beranda demo</a> · <a href="pasien.html">Aplikasi pasien</a></p>
         </div>
       </section>
@@ -430,40 +428,52 @@
   }
 
   let rendering = false;
-  function render() {
-    rendering = true;
-    const focus = document.activeElement;
-    const remembered = focus && focus.id ? { id: focus.id, start: focus.selectionStart, end: focus.selectionEnd } : null;
-    const scroller = document.querySelector("[data-scroll]");
-    const top = scroller ? scroller.scrollTop : 0;
-    const ses = session();
-    app.innerHTML = !ses ? loginView() : ses.role === "doctor" ? doctorApp(ses) : adminApp(ses);
-    if (ui.modal) {
-      modal.className = ui.modal.type === "screen" ? "screen" : "";
-      modal.innerHTML = modalHtml();
-      if (!modal.open) modal.showModal();
-    } else if (modal.open) modal.close();
-    if (!ui.modal && remembered) {
-      const el = document.getElementById(remembered.id);
-      if (el) {
-        el.focus();
-        if (typeof remembered.start === "number" && el.setSelectionRange) {
-          try { el.setSelectionRange(remembered.start, remembered.end); } catch { /* ignore */ }
+  let storePaint = 0;
+  function render(opts = {}) {
+    cancelAnimationFrame(storePaint);
+    const first = !render.ready;
+    render.ready = true;
+    const motion = opts.motion || (ui.keepScroll || first ? "none" : "fade");
+    const apply = () => {
+      rendering = true;
+      const focus = document.activeElement;
+      const remembered = focus && focus.id ? { id: focus.id, start: focus.selectionStart, end: focus.selectionEnd } : null;
+      const scroller = document.querySelector("[data-scroll]");
+      const top = scroller ? scroller.scrollTop : 0;
+      const ses = session();
+      app.innerHTML = !ses ? loginView() : ses.role === "doctor" ? doctorApp(ses) : adminApp(ses);
+      if (ui.modal) {
+        modal.className = ui.modal.type === "screen" ? "screen" : "";
+        modal.innerHTML = modalHtml();
+        if (!modal.open) modal.showModal();
+      } else if (modal.open) modal.close();
+      if (!ui.modal && remembered) {
+        const el = document.getElementById(remembered.id);
+        if (el) {
+          el.focus();
+          if (typeof remembered.start === "number" && el.setSelectionRange) {
+            try { el.setSelectionRange(remembered.start, remembered.end); } catch { /* ignore */ }
+          }
         }
       }
-    }
-    const next = document.querySelector("[data-scroll]");
-    if (next && ui.keepScroll) next.scrollTop = top;
-    ui.keepScroll = false;
-    rendering = false;
+      const next = document.querySelector("[data-scroll]");
+      if (next && ui.keepScroll) next.scrollTop = top;
+      ui.keepScroll = false;
+      rendering = false;
+    };
+    KG.play(motion, apply, motion === "forward" || motion === "back");
   }
 
   function go(page) {
+    const order = NAV.map(([id]) => id);
+    const from = order.indexOf(ui.page);
+    const to = order.indexOf(page);
+    const motion = to === from ? "none" : to < from ? "back" : "forward";
     ui.page = page;
     ui.nav = false;
     ui.error = "";
     history.replaceState(null, "", `#${page}`);
-    render();
+    render({ motion });
   }
 
   document.addEventListener("click", (event) => {
@@ -477,23 +487,23 @@
       if (user && pass) { user.value = btn.dataset.user; pass.value = "demo123"; user.focus(); }
       return;
     }
-    if (act === "logout") { setSession(null); ui.modal = null; render(); return; }
+    if (act === "logout") { setSession(null); ui.modal = null; render({ motion: "back" }); return; }
     if (act === "reset") { KG.reset(); ui.modal = null; KG.toast("Data demo dikembalikan ke awal."); render(); return; }
-    if (act === "nav") { ui.nav = true; render(); return; }
-    if (act === "nav-close") { ui.nav = false; render(); return; }
+    if (act === "nav") { ui.nav = true; render({ motion: "forward" }); return; }
+    if (act === "nav-close") { ui.nav = false; render({ motion: "back" }); return; }
     if (act === "go") { go(btn.dataset.page); return; }
     if (act === "close-modal" || act === "close-res") {
       if (act === "close-res") ui.resId = null;
       ui.modal = null;
-      render();
+      render({ motion: act === "close-modal" ? "none" : "fade" });
       return;
     }
     if (act === "open-res") { ui.resId = btn.dataset.id; ui.page = "reservasi"; render(); return; }
     if (act === "filter") { ui.filter = btn.dataset.id; render(); return; }
     if (act === "open-patient") { ui.patientId = btn.dataset.id; render(); return; }
     if (act === "thread") { ui.thread = btn.dataset.id; KG.markThread(ui.thread, true); render(); return; }
-    if (act === "modal") { ui.modal = { type: btn.dataset.id }; render(); return; }
-    if (act === "screen") { ui.modal = { type: "screen" }; render(); return; }
+    if (act === "modal") { ui.modal = { type: btn.dataset.id }; render({ motion: "none" }); return; }
+    if (act === "screen") { ui.modal = { type: "screen" }; render({ motion: "none" }); return; }
     if (act === "checkin") {
       const result = KG.checkIn(btn.dataset.id);
       if (!result.ok) { KG.toast(result.error); return; }
@@ -527,8 +537,8 @@
       KG.toast(act === "approve" ? "Pengajuan disetujui." : "Pengajuan ditolak.");
       return;
     }
-    if (act === "profile") { ui.profile = true; render(); return; }
-    if (act === "profile-back") { ui.profile = false; render(); return; }
+    if (act === "profile") { ui.profile = true; render({ motion: "forward" }); return; }
+    if (act === "profile-back") { ui.profile = false; render({ motion: "back" }); return; }
     if (act === "select-ticket") { ui.ticketId = btn.dataset.id; ui.error = ""; render(); return; }
     if (act === "template") {
       ui.exam = { ...(TEMPLATES[btn.dataset.service] || TEMPLATES.service_general) };
@@ -655,6 +665,9 @@
   });
   modal.addEventListener("close", () => { if (!rendering) ui.modal = null; });
   modal.addEventListener("click", (event) => { if (event.target === modal) { ui.modal = null; modal.close(); } });
-  KG.on(() => render());
+  KG.on(() => {
+    cancelAnimationFrame(storePaint);
+    storePaint = requestAnimationFrame(() => render({ motion: "none" }));
+  });
   render();
 })();
