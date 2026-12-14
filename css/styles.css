@@ -97,6 +97,8 @@
   --shadow-lg: 0 16px 40px rgb(43 87 181 / 14%);
   --action-fill: #3a6fd8;
   --on-fill: #fff;
+  --scrollbar-thumb: rgb(58 111 216 / 38%);
+  --scrollbar-thumb-hover: rgb(43 87 181 / 62%);
   --font: "Plus Jakarta Sans", system-ui, sans-serif;
   color-scheme: light;
   accent-color: var(--action-fill);
@@ -122,6 +124,8 @@
     --info-bg: light-dark(var(--info-bg-l), var(--info-bg-d));
     --shadow: light-dark(0 8px 22px rgb(43 87 181 / 8%), 0 8px 22px rgb(0 0 0 / 35%));
     --shadow-lg: light-dark(0 16px 40px rgb(43 87 181 / 14%), 0 16px 40px rgb(0 0 0 / 45%));
+    --scrollbar-thumb: light-dark(rgb(58 111 216 / 38%), rgb(157 192 255 / 42%));
+    --scrollbar-thumb-hover: light-dark(rgb(43 87 181 / 62%), rgb(197 216 255 / 68%));
   }
 }
 
@@ -906,3 +910,76 @@ dialog::backdrop {
 :root:has(> head > meta[name="color-scheme"][content="dark"]) .theme-when-dark { display: inline-flex; }
 :root:has(> head > meta[name="color-scheme"][content="light"]) .theme-when-dark { display: none; }
 :root:has(> head > meta[name="color-scheme"][content="light"]) .theme-when-light { display: inline-flex; }
+
+html,
+.side,
+.table-wrap,
+dialog {
+  scrollbar-width: thin;
+  scrollbar-color: var(--scrollbar-thumb) transparent;
+}
+
+.app main,
+.auth,
+.hscroll,
+.seg {
+  scrollbar-width: none;
+}
+
+@supports not (scrollbar-color: auto) {
+  html,
+  .side,
+  .table-wrap,
+  dialog {
+    scrollbar-width: auto;
+  }
+
+  html::-webkit-scrollbar,
+  .side::-webkit-scrollbar,
+  .table-wrap::-webkit-scrollbar,
+  dialog::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+  }
+
+  html::-webkit-scrollbar-track,
+  .side::-webkit-scrollbar-track,
+  .table-wrap::-webkit-scrollbar-track,
+  dialog::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  html::-webkit-scrollbar-thumb,
+  .side::-webkit-scrollbar-thumb,
+  .table-wrap::-webkit-scrollbar-thumb,
+  dialog::-webkit-scrollbar-thumb {
+    background: var(--scrollbar-thumb);
+    border: 2px solid transparent;
+    border-radius: 999px;
+    background-clip: padding-box;
+  }
+
+  html::-webkit-scrollbar-thumb:hover,
+  .side::-webkit-scrollbar-thumb:hover,
+  .table-wrap::-webkit-scrollbar-thumb:hover,
+  dialog::-webkit-scrollbar-thumb:hover {
+    background: var(--scrollbar-thumb-hover);
+    background-clip: padding-box;
+  }
+
+  .app main,
+  .auth,
+  .hscroll,
+  .seg {
+    scrollbar-width: auto;
+  }
+
+  .app main::-webkit-scrollbar,
+  .auth::-webkit-scrollbar,
+  .hscroll::-webkit-scrollbar,
+  .seg::-webkit-scrollbar {
+    display: none;
+    width: 0;
+    height: 0;
+  }
+}
