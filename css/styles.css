@@ -98,31 +98,8 @@
   --action-fill: #3a6fd8;
   --on-fill: #fff;
   --font: "Plus Jakarta Sans", system-ui, sans-serif;
-  color-scheme: light dark;
+  color-scheme: light;
   accent-color: var(--action-fill);
-
-  @media (prefers-color-scheme: dark) {
-    --bg: var(--bg-d);
-    --surface: var(--surface-d);
-    --subtle: var(--subtle-d);
-    --text: var(--text-d);
-    --muted: var(--muted-d);
-    --border: var(--border-d);
-    --blue-light: var(--blue-light-d);
-    --action: var(--action-d);
-    --deep: var(--deep-d);
-    --stage: var(--stage-d);
-    --success: var(--success-d);
-    --success-bg: var(--success-bg-d);
-    --warning: var(--warning-d);
-    --warning-bg: var(--warning-bg-d);
-    --danger: var(--danger-d);
-    --danger-bg: var(--danger-bg-d);
-    --info: var(--info-d);
-    --info-bg: var(--info-bg-d);
-    --shadow: 0 8px 22px rgb(0 0 0 / 35%);
-    --shadow-lg: 0 16px 40px rgb(0 0 0 / 45%);
-  }
 
   @supports (color: light-dark(white, black)) {
     --bg: light-dark(var(--bg-l), var(--bg-d));
@@ -924,11 +901,6 @@ dialog::backdrop {
 .theme-when-light,
 .theme-when-dark { display: none; align-items: center; justify-content: center; }
 .theme-when-light { display: inline-flex; }
-
-@media (prefers-color-scheme: dark) {
-  :root:not(:has(> head > meta[name="color-scheme"][content="light"])) .theme-when-light { display: none; }
-  :root:not(:has(> head > meta[name="color-scheme"][content="light"])) .theme-when-dark { display: inline-flex; }
-}
 
 :root:has(> head > meta[name="color-scheme"][content="dark"]) .theme-when-light { display: none; }
 :root:has(> head > meta[name="color-scheme"][content="dark"]) .theme-when-dark { display: inline-flex; }
