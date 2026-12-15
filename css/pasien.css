@@ -50,9 +50,8 @@ html, body { background: var(--c-bg); overflow: hidden; }
 .hero-photo img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 70% 40%; animation: heroSettle 1400ms var(--ease) both; }
 @keyframes heroSettle { from { transform: scale(1.08); } }
 .hero-photo::after { content: ""; position: absolute; inset: 0; background: linear-gradient(180deg, rgb(71 121 216 / 0) 38%, rgb(71 121 216 / 0.82) 72%, #4779d8 100%); }
-.hero-body { position: relative; margin-top: -104px; padding: 0 24px 24px; }
-.hero-pill { display: inline-flex; padding: 5px 12px; border-radius: 999px; background: rgb(255 255 255 / 0.16); font-size: 13px; font-weight: 600; line-height: 1.2; }
-.hero h1 { margin: 16px 0 0; }
+.hero-body { position: relative; margin-top: -68px; padding: 0 24px 24px; }
+.hero h1 { margin: 0; }
 .hero p { margin: 8px 0 0; color: rgb(255 255 255 / 0.92); }
 
 /* kartu umum */
